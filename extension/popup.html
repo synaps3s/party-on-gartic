@@ -15,12 +15,26 @@
   button { flex: 1; padding: 8px 10px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; background: #6e46d5; color: #fff; }
   button.plain { background: #f1eefb; color: #241452; }
   p { margin: 10px 0 0; color: #5b5280; }
+  section { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #ece8f7; }
+  section p { margin-top: 4px; }
+  .mode { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+  .mode b { font-size: 13px; }
+  .mode input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .track { flex: none; position: relative; width: 36px; height: 20px; border-radius: 10px; background: #cfc6ec; transition: background .15s; }
+  .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .mode input:checked + .track { background: #6e46d5; }
+  .mode input:checked + .track::after { transform: translateX(16px); }
+  .mode input:focus-visible + .track { outline: 2px solid #6e46d5; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <header><img src="icons/icon48.png" alt=""><b>Party on Gartic</b></header>
 <main>
-  <label for="server">Party server</label>
+  <section>
+    <label class="mode"><b>Party mode</b><input type="checkbox" id="party"><span class="track"></span></label>
+    <p>Adds the Party game to Gartic's lobby: everyone in the room with Party on Gartic draws one drawing together. Latecomers works either way.</p>
+  </section>
+  <label for="server">Server</label>
   <input id="server" spellcheck="false" placeholder="ws://127.0.0.1:8790">
   <div class="row"><button id="save">Save</button><button id="reset" class="plain">Default</button></div>
   <p id="note">Reload Gartic after changing it.</p>

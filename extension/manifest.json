@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "name": "Party on Gartic",
-  "description": "Party mode for Gartic Phone: everyone in the room with Party on Gartic draws one drawing together.",
-  "version": "0.5.0",
+  "description": "Latecomers for Gartic Phone: a link that lets people who arrive late still play your Masterpiece. And an optional Party mode.",
+  "version": "0.6.0",
   "permissions": [
     "storage"
   ],

@@ -1,8 +1,9 @@
-// Pictures for the Chrome Web Store, 1280x800: two players on the bench's Gartic draw a small scene
-// together through the real Party server (the address in extension/config.js).
-// Run: node tests/screens.js  ->  tests/output/store/
+// Pictures for the Chrome Web Store, 1280x800, on the bench's Gartic with the real server (the
+// address in extension/config.js). Run: node tests/screens.js  ->  tests/output/store/
+// Two games, as the two things are apart: a Masterpiece with Latecomers on and Party mode off,
+// then two players with Party mode on drawing a small scene together.
 // The latecomer's book at the end of the album is the real injection, with the bot's room left out:
-// its book is put where the bot would have left it.
+// the bench's Gartic has one room, so the room is put where the bot would have opened it.
 
 const fs = require('fs');
 const os = require('os');
@@ -24,7 +25,7 @@ const W = 1280, H = 800;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let playing = false;
 
-async function player(web, nick) {
+async function player(web, nick, partyMode) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-shot-'));
   const ctx = await chromium.launchPersistentContext(dir, {
     channel: 'chrome', headless: true, ignoreDefaultArgs: ['--disable-extensions'], ignoreHTTPSErrors: true,
@@ -32,7 +33,10 @@ async function player(web, nick) {
     args: ['--enable-unsafe-extension-debugging', `--host-resolver-rules=MAP garticphone.com 127.0.0.1:${web.port}, MAP ${SOCKET_HOST} 127.0.0.1:${web.port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE ${SERVER_HOST}`, '--ignore-certificate-errors'],
   });
   const cdp = await ctx.browser().newBrowserCDPSession();
-  await cdp.send('Extensions.loadUnpacked', { path: EXTENSION });
+  const { id } = await cdp.send('Extensions.loadUnpacked', { path: EXTENSION });
+  const isOurs = (w) => w.url().includes(id);
+  const sw = ctx.serviceWorkers().find(isOurs) || await ctx.waitForEvent('serviceworker', { predicate: isOurs, timeout: 5000 });
+  if (partyMode) await sw.evaluate(() => chrome.storage.local.set({ partyMode: true }));
   const ours = (u) => u.hostname === 'garticphone.com' || u.hostname === SOCKET_HOST;
   await ctx.route((u) => /^https?:/.test(u.protocol) && !ours(u), (r) => r.abort('blockedbyclient').catch(() => {}));
   // the bench's Gartic has one room: once the game is on, a bot asking for a new one would land
@@ -119,48 +123,129 @@ function latecomerDrawing() {
   ];
 }
 
-(async () => {
-  if (!SERVER_HOST) throw new Error('no address in extension/config.js');
+const box = (p) => p.page.evaluate(() => { const h = document.querySelector('party-on-gartic'); const b = h && h.shadowRoot.querySelector('.late'); return b ? b.textContent : ''; });
+async function latecomersOn(p) {
+  await run(p, () => { const h = document.querySelector('party-on-gartic'); const s = h && h.shadowRoot.querySelector('.late .switch'); if (s && !s.classList.contains('on')) s.click(); });
+  await p.page.waitForFunction(() => { const h = document.querySelector('party-on-gartic'); const b = h && h.shadowRoot.querySelector('.late'); return b && /\/[a-z0-9]{8}/.test(b.textContent); }, null, { timeout: 8000 });
+  return run(p, () => (JSON.parse(localStorage.getItem('partyOnGartic.late') || '{}').id || null));
+}
+async function begin(A, B, paperSel) {
+  playing = true;
+  await A.page.click('.lobby button:has-text("START")');
+  const yes = A.page.locator('button:has-text("YES") >> visible=true').first();
+  try { await yes.waitFor({ state: 'visible', timeout: 3000 }); await sleep(300); await yes.click(); } catch (_) {}
+  await A.page.waitForSelector(paperSel, { timeout: 15000 });
+  await B.page.waitForSelector(paperSel, { timeout: 15000 });
+  await sleep(1500);
+}
+async function bench() {
+  playing = false;
   const recording = new Recording();
   const game = new FakeGartic({ modes: recording.modes(), bots: 0, botsAfter: 2, screens: [5], turnMs: 600000 });
   const web = await startWeb({ recording, game });
-  const players = [];
-  let lateId = null;
+  return { game, web, players: [] };
+}
+async function close({ game, web, players }) {
+  for (const p of players) { await p.ctx.close().catch(() => {}); fs.rmSync(p.dir, { recursive: true, force: true }); }
+  game.close();
+  await web.close();
+}
+const lateIds = [];
+
+// Latecomers, Party mode off: a plain Masterpiece picked from Gartic's own list
+async function latecomers() {
+  const b = await bench();
+  const { game, players } = b;
   try {
-    const A = await player(web, 'Mia');
+    const A = await player(b.web, 'Mia', false);
     players.push(A);
-    const B = await player(web, 'Leo');
+    const B = await player(b.web, 'Leo', false);
+    players.push(B);
+    await sleep(1500);
+    if (await A.page.$('.lobby .party-tile')) throw new Error('Party tile with Party mode off');
+    if (!(await run(A, () => PartyOnGartic.gartic.pickGame(PartyOnGartic.gartic.MASTERPIECE)))) throw new Error('no Masterpiece');
+    await A.page.waitForFunction(() => { const h = document.querySelector('party-on-gartic'); return h && h.shadowRoot.querySelector('.late'); }, null, { timeout: 8000 });
+    lateIds.push(await latecomersOn(A));
+    await A.page.mouse.move(W - 2, H - 2);
+    await sleep(1200);
+    await shot(A, '1-latecomers-lobby');
+
+    await begin(A, B, '.draw .core .drawingContainer canvas');
+    // the room the bot opened, with Zoe in it, drawing
+    await run(A, ([data]) => {
+      const L = PartyOnGartic.late.state();
+      const zoe = { id: 2, nick: 'Zoe', avatar: 11, owner: false, viewer: false, points: 0, change: 0, alert: false };
+      const book = { num: 1, author: zoe, ended: true, items: [{ id: 0, user: zoe, type: 1, data, active: true, block: false }] };
+      L.rooms.push({ started: true, collected: true, timer: 0, turn: true, doneAtTurn: false, bot: { closed: false, finished: false, code: '0ZOE0001', books: [book], people: () => 1, close() { this.closed = true; }, done() {}, start() {} } });
+    }, [latecomerDrawing()]);
+
+    // Mia's own drawing: the house, the tree, the sun; Leo draws his
+    await colour(A, C.green); await size(A, 4);
+    await line(A, curve([[-0.02, 0.80], [0.22, 0.73], [0.5, 0.71], [0.78, 0.74], [1.02, 0.81]], 8));
+    await colour(A, C.black); await size(A, 2);
+    await line(A, [[0.30, 0.47], [0.30, 0.72], [0.48, 0.72], [0.48, 0.47], [0.30, 0.47]]);
+    await colour(A, C.wine);
+    await line(A, [[0.28, 0.48], [0.39, 0.27], [0.50, 0.48], [0.28, 0.48]]);
+    await colour(A, C.black);
+    await line(A, [[0.37, 0.72], [0.37, 0.58], [0.41, 0.58], [0.41, 0.72]]);
+    await line(A, [[0.43, 0.53], [0.465, 0.53], [0.465, 0.6], [0.43, 0.6], [0.43, 0.53]]);
+    await colour(B, C.blue); await size(B, 3);
+    await line(B, circle(0.5, 0.5, 0.3, 36));
+    await line(B, curve([[0.4, 0.6], [0.5, 0.68], [0.6, 0.6]], 6));
+    await colour(A, C.brown); await size(A, 3);
+    await line(A, [[0.66, 0.73], [0.66, 0.56]]);
+    await colour(A, C.forest); await size(A, 2);
+    await line(A, circle(0.66, 0.47, 0.11));
+    await tool(A, 'fil');
+    const fill = async (col, fx, fy) => { await colour(A, col); const r = await paper(A); await A.page.mouse.click(r.x + r.w * fx, r.y + r.h * fy); await sleep(900); };
+    await fill(C.orange, 0.33, 0.66);
+    await fill(C.red, 0.39, 0.42);
+    await fill(C.green, 0.66, 0.45);
+    await tool(A, 'pen');
+    await colour(A, C.yellow); await size(A, 3);
+    await line(A, circle(0.84, 0.2, 0.08), { keep: true, wait: 20 });
+    await sleep(500);
+    await shot(A, '2-latecomers-drawing');
+    await A.page.mouse.up();
+    await sleep(800);
+
+    for (const p of [A, B]) await press(p, '.draw .bottom .content-button button');
+    await game.waitFor((e) => e.kind === 'album-wait', 15000);
+    await sleep(1500);
+    await run(A, () => PartyOnGartic.gartic.store().emit(23, { exhibition: 1, narration: 0, orientation: 1 }));
+    await A.page.waitForFunction(() => { const d = PartyOnGartic.gartic.store().data; return d.bookAuthor && d.bookAuthor.nick === 'Zoe'; }, null, { timeout: 60000 });
+    await A.page.mouse.move(W - 2, H - 2);
+    await sleep(5500);
+    await shot(A, '3-latecomers-album');
+  } catch (e) {
+    console.log('FAIL latecomers', e.message);
+    for (const p of players) await p.page.screenshot({ path: path.join(OUT, 'error-' + p.nick + '.png') }).catch(() => {});
+  } finally {
+    await close(b);
+  }
+}
+
+// Party mode on for both: the Party tile, one drawing together, the map, the album
+async function party() {
+  const b = await bench();
+  const { game, players } = b;
+  try {
+    const A = await player(b.web, 'Mia', true);
+    players.push(A);
+    const B = await player(b.web, 'Leo', true);
     players.push(B);
     await A.page.waitForSelector('.lobby .party-tile', { timeout: 8000 });
     await A.page.waitForFunction(() => PartyOnGartic.net.open() && PartyOnGartic.state.members.length === 2, null, { timeout: 15000 });
-
-    // 1. lobby: Party picked, Latecomers on with the link
     await A.page.click('.lobby .party-tile .game');
     await A.page.waitForFunction(() => PartyOnGartic.state.party, null, { timeout: 8000 });
     await B.page.waitForFunction(() => PartyOnGartic.state.party, null, { timeout: 5000 });
-    await run(A, () => { const h = document.querySelector('party-on-gartic'); const s = h && h.shadowRoot.querySelector('.late .switch'); if (s && !s.classList.contains('on')) s.click(); });
-    await A.page.waitForFunction(() => { const h = document.querySelector('party-on-gartic'); const b = h && h.shadowRoot.querySelector('.late'); return b && /workers\.dev|\/[a-z0-9]{8}/.test(b.textContent); }, null, { timeout: 8000 });
-    lateId = await run(A, () => (JSON.parse(localStorage.getItem('partyOnGartic.late') || '{}').id || null));
     await A.page.mouse.move(W - 2, H - 2);
     await sleep(1200);
-    await shot(A, '1-lobby');
+    await shot(A, '4-party-lobby');
 
-    playing = true;
-    await A.page.click('.lobby button:has-text("START")');
-    const yes = A.page.locator('button:has-text("YES") >> visible=true').first();
-    try { await yes.waitFor({ state: 'visible', timeout: 3000 }); await sleep(300); await yes.click(); } catch (_) {}
-    await A.page.waitForSelector('.draw .core party-paper', { timeout: 15000 });
-    await B.page.waitForSelector('.draw .core party-paper', { timeout: 15000 });
-    await sleep(1500);
-    // the bench's Gartic has no rooms for bots: the room the bot would have open, empty
-    await run(A, () => {
-      const L = PartyOnGartic.late.state();
-      const room = { started: false, timer: 0, collected: false, turn: false, doneAtTurn: false, bot: { code: '0ZOE0001', closed: false, books: [], people: () => 0, close() { this.closed = true; }, done() {}, start() {} } };
-      L.rooms.push(room);
-      L.ready = room;
-    });
+    await begin(A, B, '.draw .core party-paper');
 
-    // 2. the scene: Mia the hill, the house and the tree, Leo the sun, the colours and the cloud
+    // the scene: Mia the hill, the house and the tree, Leo the sun, the colours and the cloud
     await colour(A, C.green); await size(A, 4);
     await line(A, curve([[-0.02, 0.80], [0.22, 0.73], [0.5, 0.71], [0.78, 0.74], [1.02, 0.81]], 8));
     await colour(B, C.yellow); await size(B, 3);
@@ -194,11 +279,11 @@ function latecomerDrawing() {
     await line(B, cloud.slice(0, Math.floor(cloud.length * 0.7)), { keep: true, wait: 25 });
     await sleep(500);
     await A.page.mouse.move(W - 2, H - 2);
-    await shot(A, '2-drawing-together');
+    await shot(A, '5-party-drawing-together');
     await line(B, cloud.slice(Math.floor(cloud.length * 0.7) - 1), { wait: 10 });
     await sleep(1500);
 
-    // 3. zoomed in, with the map
+    // zoomed in, with the map
     const ra = await paper(A);
     await A.page.mouse.move(ra.x + ra.w * 0.4, ra.y + ra.h * 0.55);
     for (let i = 0; i < 3; i++) { await A.page.keyboard.press('Equal'); await sleep(200); }
@@ -208,40 +293,33 @@ function latecomerDrawing() {
     for (const [fx, fy] of flowers) await line(B, circle(fx, fy, 0.018, 10), { steps: 2, wait: 0 });
     await line(B, circle(0.93, 0.86, 0.018, 10), { steps: 2, wait: 30, keep: true });
     await sleep(400);
-    await shot(A, '3-zoom-map');
+    await shot(A, '6-party-zoom-map');
     await B.page.mouse.up();
     await A.page.keyboard.press('Digit0');
     await sleep(800);
 
-    // 4. Done: Gartic's own album, the drawing in it once
+    // Done: Gartic's own album, the drawing in it once
     for (const p of [A, B]) await press(p, '.draw .bottom .content-button button');
     await game.waitFor((e) => e.kind === 'album-wait', 15000);
     await sleep(1500);
-    // the latecomer's book, where the bot would have left it
-    await run(A, ([data]) => {
-      const L = PartyOnGartic.late.state();
-      const zoe = { id: 2, nick: 'Zoe', avatar: 11, owner: false, viewer: false, points: 0, change: 0, alert: false };
-      const book = { num: 1, author: zoe, ended: true, items: [{ id: 0, user: zoe, type: 1, data, active: true, block: false }] };
-      L.rooms.push({ started: true, collected: true, timer: 0, turn: true, doneAtTurn: false, bot: { closed: true, finished: true, code: '0ZOE0002', books: [book], people: () => 0, close() {}, done() {} } });
-    }, [latecomerDrawing()]);
     await run(A, () => PartyOnGartic.gartic.store().emit(23, { exhibition: 1, narration: 0, orientation: 1 }));
     await game.waitFor((e) => e.kind === 'page' && e.book === 0, 30000);
     await sleep(4000);
     await A.page.mouse.move(W - 2, H - 2);
-    await shot(A, '4-album');
-
-    // 5. the latecomer's drawing at the end of the host's album
-    await A.page.waitForFunction(() => { const d = PartyOnGartic.gartic.store().data; return d.bookAuthor && d.bookAuthor.nick === 'Zoe'; }, null, { timeout: 30000 });
-    await sleep(5500);
-    await shot(A, '5-latecomers-album');
+    await shot(A, '7-party-album');
   } catch (e) {
-    console.log('FAIL', e.message);
+    console.log('FAIL party', e.message);
     for (const p of players) await p.page.screenshot({ path: path.join(OUT, 'error-' + p.nick + '.png') }).catch(() => {});
   } finally {
-    console.log('late id', lateId);
-    for (const p of players) { await p.ctx.close().catch(() => {}); fs.rmSync(p.dir, { recursive: true, force: true }); }
-    game.close();
-    await web.close();
-    process.exit(0);
+    await close(b);
   }
+}
+
+(async () => {
+  if (!SERVER_HOST) throw new Error('no address in extension/config.js');
+  for (const f of fs.readdirSync(OUT)) if (f.endsWith('.png')) fs.rmSync(path.join(OUT, f));
+  if (process.env.SHOTS !== 'party') await latecomers();
+  if (process.env.SHOTS !== 'latecomers') await party();
+  console.log('late ids', lateIds.join(' '));
+  process.exit(0);
 })();

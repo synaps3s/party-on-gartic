@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (2026-12-06)
+
+- Latecomers and Party mode are apart. Party mode is off unless turned on in the popup: off, there's no Party tile and no shared drawing, and Latecomers works the same
+- The latecomers show in Gartic's list of players while their books are on, each highlighted on their own book; Gartic's Next and Previous go through their books and back to the room's last one, and they leave the list in the lobby
+- The latecomers' link follows the room only while it has Masterpiece; in another game, or out of the room, it brings nobody. With more Gartic tabs it goes to the Masterpiece in sight last, unless the one holding it is in a game, and the box of the others has a button to take it. A tab without a Masterpiece no longer touches it
+- The extension connects to the server only when something needs it: Party mode on, or a host with Latecomers on in a Masterpiece. Before, every Gartic tab did. A lost connection is tried again up to every 60 s instead of 15 s
+- The popup's address field is called Server: both things use it
+- The server serves the privacy policy at `/privacy`, and no longer writes nicknames or Gartic room codes in its log
+
 ## 0.5.0 (2026-12-06)
 
 - Latecomers, for the host of a Masterpiece: a link of yours on the Party server. Until the game starts it brings people to your room; after, to a room of their own that your extension opens in the background, with no tab. There they draw while you do, their round ends when you press Done, and their drawings come at the end of your album. Only the host needs the extension

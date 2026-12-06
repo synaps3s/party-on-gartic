@@ -32,7 +32,8 @@
     title: 'Latecomers',
     on: 'On', off: 'Off',
     copy: 'Copy', copied: 'Copied',
-    offline: 'Party server offline',
+    offline: 'Party on Gartic server offline',
+    connecting: 'Connecting...',
     lobby: 'Share this link: until the game starts it brings people here',
     opening: 'Opening a room for latecomers...',
     ready: 'Room ready for latecomers',
@@ -42,6 +43,8 @@
     waiting: 'The latecomers\' drawings come at the end of the album',
     added: (n) => (n === 1 ? '1 drawing' : n + ' drawings') + ' of latecomers at the end of the album',
     none: 'No latecomers this game',
+    elsewhere: 'Your link is on your Masterpiece in another Gartic tab',
+    here: 'Use it here',
   };
 
   // ----- the host's link -----
@@ -56,6 +59,12 @@
   if (!saved.id || !saved.secret) fresh();
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {} };
   keep();
+  // the same link and switch in every Gartic tab
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY || !e.newValue) return;
+    try { saved = JSON.parse(e.newValue) || saved; } catch (_) {}
+    redraw();
+  });
 
   const lang = () => { const l = location.pathname.split('/')[1] || ''; return /^[a-z]{2}(-[a-z]{2})?$/i.test(l) ? l.toLowerCase() : 'en'; };
   function linkUrl() {
@@ -198,12 +207,39 @@
   const active = () => !!saved.on && isHost() && masterpiece();
   const people = () => L.rooms.reduce((n, r) => n + (r.bot.closed && !r.started ? 0 : r.bot.people()), 0);
 
+  // One link, and maybe more Gartic tabs: it goes to one Masterpiece, the one the host had in
+  // sight last, unless the one holding it is in a game. The tab holding it keeps a note here,
+  // fresh while it's open (timers of tabs out of sight can run once a minute).
+  const TAB = rand(8, 'abcdefghijkmnpqrstuvwxyz23456789');
+  const HOLD = KEY + '.tab';
+  function holder() {
+    try { const h = JSON.parse(localStorage.getItem(HOLD) || 'null'); return h && Date.now() - h.at < 90000 ? h : null; } catch (_) { return null; }
+  }
+  const mine = () => { const h = holder(); return !!h && h.tab === TAB; };
+  function hold(on) {
+    try {
+      if (on) {
+        if (!mine()) L.target = undefined;
+        localStorage.setItem(HOLD, JSON.stringify({ tab: TAB, at: Date.now(), busy: L.phase !== 'idle' }));
+      } else if (mine()) localStorage.removeItem(HOLD);
+    } catch (_) {}
+  }
+  function claim() {
+    const h = holder();
+    const seen = document.visibilityState === 'visible' && document.hasFocus();
+    if (active() && (!h || h.tab === TAB || (seen && !h.busy))) hold(true);
+    else if (L.phase !== 'idle' && h && h.tab === TAB) hold(true);
+  }
+  window.addEventListener('pagehide', () => hold(false));
+
   function target() {
     if (!saved.on || !isHost()) return null;
     if (L.phase === 'game') return L.ready && L.ready.bot.code && !L.ready.started ? L.ready.bot.code : null;
+    if (L.phase === 'idle' && !masterpiece()) return null;
     return G.room() || null;
   }
   function tellServer(force) {
+    if (!mine()) return;
     const t = target();
     if (!force && t === L.target) return;
     if (P.net.send({ type: 'late', id: saved.id, secret: saved.secret, target: t, lang: lang() })) L.target = t;
@@ -271,13 +307,14 @@
 
   function reset(phase) {
     for (const r of L.rooms) { clearTimeout(r.timer); r.bot.close(); }
+    if (at !== -1 || shown.length) leave();
     Object.assign(L, { phase, rooms: [], ready: null, made: 0, books: null, ended: false, injecting: false, added: -1 });
     tellServer();
     redraw();
   }
 
   P.on('game', () => {
-    if (!active()) return;
+    if (!active() || !mine()) return;
     reset('game');
     openRoom();
   });
@@ -306,62 +343,131 @@
 
   const players = () => { const d = data(); return d && Array.isArray(d.users) ? d.users.filter((u) => !u.viewer).length : 0; };
   P.on('delivered', (d) => {
-    if (L.phase !== 'album' || L.ended || d !== '42[2,9,{}]') return;
+    if (L.phase !== 'album' || d !== '42[2,9,{}]') return;
     const s = data();
-    if (s && s.bookNum >= players() - 1) {
+    if (!s || s.bookNum < players() - 1) return;
+    if (!L.ended) {
       L.ended = true;
       inject();
       // a room whose album got stuck doesn't hold the others back
       setTimeout(() => { for (const r of L.rooms) r.collected = true; inject(); }, 120000);
+    } else if (L.books && at === -1 && !L.injecting) {
+      // the host went back and came to the room's last book again
+      const books = L.books;
+      L.injecting = true;
+      setTimeout(() => { if (L.injecting && L.books === books && at === -1) { list(books); play(0); } }, 3000);
     }
   });
-  P.on('delivered', (d) => { if (L.injecting && d.startsWith('42[2,12,')) L.injecting = false; }); // the host went back
-
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const give = (m) => P.socket.give('42' + JSON.stringify(m));
+  const listed = () => { const d = data(); return d && Array.isArray(d.users) ? d.users.filter((u) => !u.viewer) : []; };
+
+  // the latecomers in Gartic's list of players, after the room's own: Gartic highlights the player
+  // whose number is the book's, and the last one's book ends the album (2: came in, 3: left;
+  // true: without Gartic's sound)
+  let shown = [];
+  function list(books) {
+    for (const b of books) {
+      if (shown.includes(b.author.id)) continue;
+      shown.push(b.author.id);
+      give([2, 2, b.author, true]);
+    }
+  }
+  function unlist() {
+    for (const id of shown) give([2, 3, { userLeft: id }, true]);
+    shown = [];
+  }
+
+  // what's on screen: -1 Gartic's server's book, -2 the room's last book again (shown from here,
+  // so its next goes to the latecomers), k the latecomers' book k; a new play() stops the one before
+  let at = -1, playing = 0;
+  let real = []; // the server's book on screen, as it came
+  async function play(k) {
+    const me = ++playing;
+    const live = () => L.injecting && playing === me;
+    const b = L.books[k];
+    L.injecting = true;
+    at = k;
+    // Gartic's list may not have them yet: it takes them in on its next render
+    const num = listed().filter((u) => !shown.includes(u.id)).length + shown.indexOf(b.author.id);
+    give([2, 12, { bookNum: num, bookAuthor: b.author, timeline: [], theme: null }]);
+    for (const it of b.items) {
+      const { data, ...ph } = it;
+      await wait(600);
+      if (!live()) return;
+      give([2, 9, { ...ph, load: true }, null]);
+      await wait(700);
+      if (!live()) return;
+      give([2, 9, it, null]);
+    }
+    await wait(BOOK_MS);
+    if (!live()) return;
+    give([2, 9, {}]);
+    await wait(1500);
+    if (!live()) return;
+    if (k + 1 < L.books.length) play(k + 1);
+    else { L.injecting = false; redraw(); }
+  }
+  function leave() {
+    playing++;
+    at = -1;
+    L.injecting = false;
+    unlist();
+  }
+  function back() {
+    playing++;
+    at = -2;
+    L.injecting = false;
+    for (const d of real) P.socket.give(d);
+    redraw();
+  }
+
   async function inject() {
     redraw();
     if (!L.ended || L.injecting || L.added >= 0 || !L.rooms.length) return;
     if (L.rooms.some((r) => r.started && !r.collected)) return;
     const books = [];
-    L.rooms.forEach((r, ri) => r.bot.books.forEach((b) => { if (b.items.some((x) => x.type && x.data)) books.push({ ...b, ri }); }));
+    L.rooms.forEach((r, ri) => r.bot.books.forEach((b) => {
+      if (!b.items.some((x) => x.type && x.data)) return;
+      // other ids than the room's players: Gartic finds people by id
+      const who = (u) => (u ? { ...u, id: 100000 + ri * 100 + (u.id || 0), owner: false, viewer: false } : u);
+      books.push({ author: who(b.author), items: b.items.filter((x) => x.type).map((x) => ({ ...x, user: who(x.user) })) });
+    }));
     L.added = books.length;
     if (!books.length) { redraw(); return; }
+    L.books = books;
     L.injecting = true;
     await wait(3000); // the last real book stays on a little
-    const give = (m) => P.socket.give('42' + JSON.stringify(m));
-    const last = Math.max(0, players() - 1);
-    let k = 0;
-    for (const b of books) {
-      if (!L.injecting) break;
-      // other ids than the room's players: Gartic finds people by id
-      const who = (u) => (u ? { ...u, id: 100000 + b.ri * 100 + (u.id || 0), owner: false } : u);
-      give([2, 12, { bookNum: last, bookAuthor: who(b.author), timeline: [], theme: null }]);
-      for (const item of b.items) {
-        if (!item.type) continue;
-        const it = { ...item, user: who(item.user) };
-        const { data, ...ph } = it;
-        await wait(600);
-        if (!L.injecting) break;
-        give([2, 9, { ...ph, load: true }, null]);
-        await wait(700);
-        if (!L.injecting) break;
-        give([2, 9, it, null]);
-      }
-      await wait(BOOK_MS);
-      if (!L.injecting) break;
-      give([2, 9, {}]);
-      k++;
-      await wait(1500);
-    }
-    L.injecting = false;
-    redraw();
+    if (!L.injecting || L.books !== books) return;
+    list(books);
+    play(0);
   }
+
+  // Gartic's buttons past the room's album: next and previous go through the latecomers' books
+  // here, and from the first one back to the room's last book; Gartic's server, done with its
+  // album, hears only the previous from there
+  P.socket.hold((d) => {
+    if (at === -1 || !L.books) return false;
+    let m;
+    try { m = JSON.parse(d.slice(2)); } catch (_) { return false; }
+    const ev = m[1];
+    if (at === -2) { if (ev === 16) { play(0); return true; } return false; }
+    if (ev === 16) { if (at + 1 < L.books.length) play(at + 1); return true; }
+    if (ev === 17) { if (at > 0) play(at - 1); else back(); return true; }
+    return ev === 9;
+  });
+  P.on('delivered', (d) => {
+    if (d.startsWith('42[2,12,')) {
+      real = [d];
+      if (at !== -1 || L.injecting) leave(); // a book of the server's again
+    } else if (d.startsWith('42[2,9,')) real.push(d);
+  });
 
   // ----- the host's box -----
 
   let box = null, shownKey = '';
   function status() {
-    if (!P.net.open()) return T.offline;
+    if (!P.net.open()) return P.net.failed() ? T.offline : T.connecting;
     if (L.phase === 'idle') return G.screen() === 'lobby' ? T.lobby : '';
     if (L.phase === 'game') {
       const started = L.rooms.filter((r) => r.started && !r.bot.closed);
@@ -380,15 +486,18 @@
     const below = !!window.PsOnGartic;
     const pill = S.party && G.screen() === 'draw';
     const url = linkUrl();
-    const st = saved.on ? status() : '';
-    const key = [below, pill, saved.on, url, st].join('|');
+    const here = mine();
+    const st = saved.on ? (here ? status() : T.elsewhere) : '';
+    const key = [below, pill, saved.on, here, url, st].join('|');
     if (key === shownKey && box && box.isConnected) return;
     shownKey = key;
     if (box) box.remove();
     const sw = el('button', { class: 'switch' + (saved.on ? ' on' : ''), 'aria-pressed': String(!!saved.on), onclick: toggle }, saved.on ? T.on : T.off);
     box = el('div', { class: 'ui late' + (below ? ' below' : '') + (pill ? ' second' : '') },
       el('div', { class: 'head' }, icon('late'), el('span', {}, T.title), sw));
-    if (saved.on) {
+    if (saved.on && !here) {
+      box.append(el('p', {}, st), el('button', { class: 'copy', onclick: () => { hold(true); tellServer(true); redraw(); } }, el('span', {}, T.here)));
+    } else if (saved.on) {
       if (url) {
         const copy = el('button', { class: 'copy', onclick: () => { navigator.clipboard.writeText(url).then(() => { copy.lastChild.textContent = T.copied; setTimeout(() => { if (copy.isConnected) copy.lastChild.textContent = T.copy; }, 1500); }); } }, icon('copy'), el('span', {}, T.copy));
         // a narrow box breaks the address after a dot or a slash
@@ -412,6 +521,7 @@
   function toggle() {
     saved.on = !saved.on;
     keep();
+    if (saved.on) hold(true);
     if (!saved.on) reset('idle');
     else if (masterpiece() && G.screen() === 'draw') { reset('game'); openRoom(); }
     tellServer(true);
@@ -431,8 +541,12 @@
   });
 
   function tick() {
-    if (L.phase !== 'idle' && !isHost()) reset('idle');
+    if (L.phase !== 'idle' && (!isHost() || !saved.on)) reset('idle');
+    if (active()) P.net.start();
+    claim();
     tellServer();
+    // no Masterpiece here any more: the link goes nowhere until a tab has one
+    if (L.phase === 'idle' && !active()) hold(false);
     draw();
     fit();
   }

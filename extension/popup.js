@@ -1,6 +1,7 @@
 const DEFAULT_SERVER = self.PARTY_SERVER || 'ws://127.0.0.1:8790';
 const input = document.getElementById('server');
 const note = document.getElementById('note');
+const party = document.getElementById('party');
 
 chrome.storage.local.get('server').then(({ server }) => { input.value = server || DEFAULT_SERVER; });
 
@@ -17,3 +18,9 @@ function save(value) {
 document.getElementById('save').addEventListener('click', () => save(input.value));
 document.getElementById('reset').addEventListener('click', () => save(DEFAULT_SERVER));
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(input.value); });
+
+chrome.storage.local.get('partyMode').then(({ partyMode }) => { party.checked = !!partyMode; });
+party.addEventListener('change', () => {
+  (party.checked ? chrome.storage.local.set({ partyMode: true }) : chrome.storage.local.remove('partyMode'))
+    .then(() => { note.textContent = 'Saved. Reload Gartic to use it.'; });
+});

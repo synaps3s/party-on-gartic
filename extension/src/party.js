@@ -1,12 +1,14 @@
 // The party: which Gartic room we're in, who we are there, whether the host turned Party on.
-// Everyone with the extension joins the room on the Party server as soon as Gartic knows the
-// room's code; only the host turns Party on (Masterpiece) and starts a new drawing each game.
+// With Party mode on in the popup, the extension joins the room on the Party server as soon as
+// Gartic knows the room's code; only the host turns Party on (Masterpiece) and starts a new
+// drawing each game. With it off, room and player are still read here, for Latecomers.
 
 (() => {
   const P = window.PartyOnGartic;
   const G = P.gartic;
 
   const S = P.state = {
+    partyMode: false, // from the popup: off, no Party tile and no shared drawing
     room: '',      // Gartic's room code
     me: null,      // { a, nick, host }
     solo: '',      // name of an extension that keeps us out of the drawing
@@ -20,7 +22,7 @@
   const changed = () => P.emit('party');
 
   function hello() {
-    if (!S.room || !S.me || !P.net.open()) return;
+    if (!S.partyMode || !S.room || !S.me || !P.net.open()) return;
     P.net.send({ type: 'hello', room: S.room, user: { a: S.me.a, nick: S.me.nick }, host: S.me.host, solo: S.solo });
     S.joined = S.room + '|' + S.me.a;
   }
@@ -42,6 +44,7 @@
     S.room = room;
     S.me = me;
     S.solo = solo;
+    if (!S.partyMode) { if (moved) changed(); return; }
     if (moved || S.joined !== S.room + '|' + S.me.a) { hello(); changed(); }
     else if (roleChanged) { P.net.send({ type: 'me', host: me.host, solo }); changed(); }
 
@@ -110,7 +113,7 @@
 
   P.party = {
     start() {
-      P.net.start();
+      if (S.partyMode) P.net.start();
       setInterval(P.safe(tick), 400);
     },
     drawing,

@@ -100,22 +100,33 @@
     });
   } catch (e) { P.warn('Cannot watch Gartic\'s connection', e); }
 
-  // a message to Gartic as if its server had sent it (latecomers' books at the end of the album)
+  // a message to Gartic as if its server had sent it (latecomers' books at the end of the album);
+  // hold: a look at what Gartic sends, true keeps it here, a string goes instead
+  const holds = [];
   P.socket = {
     give(d) {
       if (!reader || reader.ws.readyState !== 1) return false;
       reader.fn.call(reader.ws, new MessageEvent('message', { data: d }));
       return true;
     },
+    hold(fn) { holds.push(fn); },
   };
 
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (d) {
     if (typeof d === 'string' && isGartic(this)) {
       listen(this);
+      if (d.startsWith('42[2,')) {
+        for (const fn of holds) {
+          let r = false;
+          try { r = fn(d); } catch (e) { P.warn(e); }
+          if (r === true) return undefined;
+          if (typeof r === 'string') d = r;
+        }
+      }
       if (d.startsWith('42[2,7,')) { try { own(d); } catch (e) { P.warn('Could not read a line', e); } }
       else if (d.startsWith('42[2,15,')) P.emit('done', d === '42[2,15,true]');
     }
-    return send.apply(this, arguments);
+    return send.call(this, d);
   };
 })();

@@ -32,7 +32,7 @@ function roomFor(code) {
   const room = { id: nextRoom++, codes: new Set([code]), party: false, round: 0, members: new Map(), pieces: [], seq: 0, blocked: new Set(), emptySince: 0, cursors: new Map() };
   rooms.set(room.id, room);
   codes.set(code, room.id);
-  log('room', room.id, 'for', code);
+  log('room', room.id);
   return room;
 }
 
@@ -88,8 +88,35 @@ const PAGE = (title, text, again) => '<!doctype html><html><head><meta charset="
   + 'font:16px/1.4 system-ui,sans-serif;background:#6e46d5;color:#fff;text-align:center}main{max-width:340px;padding:24px}b{display:block;font-size:20px;margin-bottom:8px}'
   + 'small{display:block;opacity:.75;margin-bottom:18px}</style></head><body><main><small>Party on Gartic · Gartic Phone</small><b>' + title + '</b>' + text + '</main></body></html>';
 
+// the privacy policy, for the Chrome Web Store listing: keep it true to what the code does
+const PRIVACY = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Privacy | Party on Gartic</title><style>'
+  + 'body{margin:0;font:17px/1.6 system-ui,sans-serif;color:#241452;background:#f6f3ff}header{background:#6e46d5;color:#fff;padding:28px 22px}header div,main{max-width:720px;margin:0 auto}'
+  + 'header small{opacity:.8}h1{margin:4px 0 0;font-size:34px;line-height:1.1}main{padding:8px 22px 56px}h2{font-size:20px;margin:30px 0 6px}li{margin:6px 0}ul{padding-left:1.2em}'
+  + '.short{background:#fff;border:2px solid #241452;border-radius:8px;padding:14px 18px;font-weight:600;margin-top:22px}footer{opacity:.7;font-size:15px;margin-top:36px}</style></head><body>'
+  + '<header><div><small>Party on Gartic · Gartic Phone</small><h1>Privacy</h1></div></header><main>'
+  + '<p>Party on Gartic, the Chrome extension for Gartic Phone. Last updated 6 December 2026.</p>'
+  + '<p class="short">No account, no analytics, no ads. Nothing is sold or shared. What the extension sends goes only to Gartic Phone and to its own small server, and only for the two things it does.</p>'
+  + '<h2>Where it runs</h2><p>Only on garticphone.com and its subdomains. The only permission it asks Chrome for is storage, for the server\'s address and the Party mode switch, kept in your browser.</p>'
+  + '<h2>Latecomers</h2><p>Only for a host who turns it on in a Masterpiece.</p><ul>'
+  + '<li>The extension keeps the host\'s link (an id and a secret) and its switch in your browser, in Gartic Phone\'s site data.</li>'
+  + '<li>It tells the server the link\'s id and secret, the code of the Gartic room the link should send people to, and the language. The server keeps the id, a hash of the secret, the language and when the link was last used. The room code stays only in its memory, while the link needs it.</li>'
+  + '<li>Whoever opens the link is sent on to that room. Nothing is kept about them.</li>'
+  + '<li>The host\'s extension connects to Gartic Phone\'s game servers the way Gartic\'s own page does, to run rooms for latecomers under the host\'s nickname and avatar, and brings their drawings back to the host\'s album. This goes only between the host\'s browser and Gartic Phone.</li></ul>'
+  + '<h2>Party mode</h2><p>Off unless you turn it on in the extension\'s popup.</p><ul>'
+  + '<li>In a Gartic room, the extension sends the server the room\'s code, your player number and nickname in that room, whether you are the host, which other extension keeps you drawing alone if one does, and, while you draw, your lines and where your pen is.</li>'
+  + '<li>The server passes them to the others in the same room who have Party mode on, and keeps the round\'s drawing in memory so whoever reloads gets it back. A room is forgotten 30 minutes after everyone has left.</li></ul>'
+  + '<h2>The connection</h2><p>The extension connects to the server only when one of the two needs it. The server is reached through Cloudflare, which sees your IP address as with any website. The server\'s logs have times, room numbers, link ids and the name of the browser. No names, no room codes, no drawings, and your IP address isn\'t kept.</p>'
+  + '<h2>Questions</h2><p>Ask through the support tab of the extension\'s Chrome Web Store page.</p>'
+  + '<footer>Party on Gartic · Made by synaps3s · An independent fan project, not made by, endorsed by or connected with Gartic Phone.</footer></main></body></html>';
+
 const server = http.createServer((req, res) => {
-  const m = /^\/(?:j\/)?([a-z0-9]{6,16})\/?$/.exec((req.url || '').split('?')[0]);
+  const where = (req.url || '').split('?')[0];
+  if (req.method === 'GET' && /^\/privacy\/?$/.test(where)) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'max-age=3600' });
+    res.end(PRIVACY);
+    return;
+  }
+  const m = /^\/(?:j\/)?([a-z0-9]{6,16})\/?$/.exec(where);
   if (req.method !== 'GET' || !m) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
   const l = links.get(m[1]);
   res.setHeader('cache-control', 'no-store');
@@ -128,7 +155,7 @@ wss.on('connection', (ws, req) => {
       me = { ws, a: String(m.user.a || '').slice(0, 40), nick: String(m.user.nick || '').slice(0, 40), host: !!m.host, solo: soloOf(m.solo) };
       room.members.set(ws, me);
       room.emptySince = 0;
-      log('hello', room.id, me.nick, me.host ? '(host)' : '', me.solo ? '(solo: ' + me.solo + ')' : '');
+      log('hello', room.id, me.host ? '(host)' : '', me.solo ? '(solo: ' + me.solo + ')' : '');
       state(room, ws);
       members(room);
       return;

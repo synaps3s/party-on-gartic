@@ -1,5 +1,5 @@
-// In Gartic's lobby: the Party tile among the games for everyone with the extension (only the
-// host can pick it, like Gartic's own), and a banner while Party is on.
+// In Gartic's lobby, with Party mode on: the Party tile among the games (only the host can pick
+// it, like Gartic's own), and a banner while Party is on.
 
 (() => {
   const P = window.PartyOnGartic;
@@ -64,7 +64,7 @@
 
   function updateTile() {
     const list = G.gameList();
-    const want = G.screen() === 'lobby' && S.me && list;
+    const want = S.partyMode && G.screen() === 'lobby' && S.me && list;
     if (!want) { if (tile && tile.isConnected) tile.remove(); return; }
     if (!tile || !tile.querySelector('.game')) tile = makeTile(list);
     if (!tile) return;

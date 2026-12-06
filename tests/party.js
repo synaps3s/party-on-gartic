@@ -1,6 +1,8 @@
 // Two players in the bench's fake Gartic room, each in their own headless Chrome with Party on
 // Gartic loaded, and the Party server running here: lobby tile, Party on, one drawing for both,
 // bucket on the shared drawing, the album. Run: node tests/party.js
+// PARTY_MODE=off: a host and a player with Party mode off in the popup: no tile, no room on the
+// server, the Latecomers box and link on Masterpiece only, a latecomer's book in the album.
 // It needs the Gartic bench (a recorded Gartic client and a fake Gartic server), which is not in
 // this repo: GARTIC_BENCH points to it.
 
@@ -26,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push([ok, name]); console.log((ok ? 'OK   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 
-async function player(web, name, withPsog = false) {
+async function player(web, name, withPsog = false, partyMode = true) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-' + name + '-'));
   const ctx = await chromium.launchPersistentContext(dir, {
     channel: 'chrome', headless: true, ignoreDefaultArgs: ['--disable-extensions'], ignoreHTTPSErrors: true,
@@ -38,7 +40,7 @@ async function player(web, name, withPsog = false) {
   const isOurs = (w) => w.url().includes(id);
   const sw = ctx.serviceWorkers().find(isOurs) || await ctx.waitForEvent('serviceworker', { predicate: isOurs, timeout: 5000 }).catch(() => null);
   if (!sw) throw new Error('no service worker for ' + name);
-  await sw.evaluate((u) => chrome.storage.local.set({ server: u }), 'ws://127.0.0.1:' + PORT);
+  await sw.evaluate(([u, on]) => chrome.storage.local.set(on ? { server: u, partyMode: true } : { server: u }), ['ws://127.0.0.1:' + PORT, partyMode]);
   if (withPsog) {
     await cdp.send('Extensions.loadUnpacked', { path: PSOG });
     await ctx.addInitScript(([look]) => {
@@ -105,6 +107,102 @@ const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
   const web = await startWeb({ recording, game });
   const players = [];
   try {
+    if (process.env.PARTY_MODE === 'off') {
+      const A = await player(web, 'A', false, false);
+      players.push(A);
+      await A.page.click('button:has-text("START")');
+      await A.page.waitForSelector('.lobby', { timeout: 15000 });
+      const B = await player(web, 'B', false, false);
+      players.push(B);
+      await B.page.click('button:has-text("START")');
+      await B.page.waitForSelector('.lobby', { timeout: 15000 });
+      await sleep(3000);
+      check('Party mode off: no Party tile', !(await A.page.$('.lobby .party-tile')));
+      check('Party mode off: not in a room on the Party server', !serverLog.some((l) => /hello/.test(l)));
+      check('Party mode off: no connection to the server yet', !(await party(A, () => PartyOnGartic.net.open())));
+      check('Gartic took Masterpiece from its own list', await party(A, () => PartyOnGartic.gartic.pickGame(PartyOnGartic.gartic.MASTERPIECE)));
+      const box = await A.page.waitForFunction(() => { const h = document.querySelector('party-on-gartic'); return h && h.shadowRoot.querySelector('.late .switch'); }, null, { timeout: 5000 }).catch(() => null);
+      check('the Latecomers box on Masterpiece', !!box);
+      await party(A, () => document.querySelector('party-on-gartic').shadowRoot.querySelector('.late .switch').click());
+      check('Latecomers on in a Masterpiece: connected', !!(await A.page.waitForFunction(() => PartyOnGartic.net.open(), null, { timeout: 8000 }).catch(() => null)));
+      check('the player, not a host, stays off the server', !(await party(B, () => PartyOnGartic.net.open())));
+      await A.page.screenshot({ path: path.join(OUT, 'party-mode-off.png') });
+
+      // the link follows the room only while it has Masterpiece
+      const lateId = await party(A, () => JSON.parse(localStorage.getItem('partyOnGartic.late')).id);
+      const room = await party(A, () => PartyOnGartic.gartic.room());
+      const linkTo = async () => { const r = await fetch('http://127.0.0.1:' + PORT + '/' + lateId, { redirect: 'manual' }); return r.status === 302 ? r.headers.get('location') : ''; };
+      await sleep(1500);
+      check('the link goes to the Masterpiece room', (await linkTo()).endsWith('/' + room), await linkTo());
+      const other = await party(A, () => { const g = PartyOnGartic.gartic.games().find((x) => x.mode !== PartyOnGartic.gartic.MASTERPIECE); return g ? g.mode : null; });
+      await party(A, () => PartyOnGartic.gartic.showPresets());
+      check('another game picked', await A.page.evaluate((m) => PartyOnGartic.gartic.pickGame(m), other), 'mode ' + other);
+      await sleep(1500);
+      check('then the link goes nowhere', !(await linkTo()));
+      await party(A, () => PartyOnGartic.gartic.pickGame(PartyOnGartic.gartic.MASTERPIECE));
+      await sleep(1500);
+      check('Masterpiece again: the link is back', (await linkTo()).endsWith('/' + room));
+      const second = await A.ctx.newPage();
+      await second.goto('https://garticphone.com/');
+      await sleep(3000);
+      check('another Gartic tab, not in a Masterpiece, leaves the link alone', (await linkTo()).endsWith('/' + room));
+      await second.close();
+
+      // a game with a latecomer: the bench's Gartic has one room, so the bot's room is put where
+      // the bot would have opened it, with Zoe's book in it (a real bot would join this room)
+      await A.ctx.route((u) => u.pathname.startsWith('/api/server'), (r) => r.abort('blockedbyclient').catch(() => {}));
+      await A.page.click('.lobby button:has-text("START")');
+      const yes = A.page.locator('button:has-text("YES") >> visible=true').first();
+      try { await yes.waitFor({ state: 'visible', timeout: 3000 }); await sleep(300); await yes.click(); } catch (_) {}
+      await A.page.waitForSelector('.draw .core .drawingContainer canvas', { timeout: 15000 });
+      await sleep(1500);
+      await party(A, () => {
+        const L = PartyOnGartic.late.state();
+        const zoe = { id: 2, nick: 'Zoe', avatar: 11, owner: false, viewer: false, points: 0, change: 0, alert: false };
+        const data = [[1, 1, ['#000000', 10, 10], 400, 300, 200, 0, 0, 200, -200, 0, 0, -200]];
+        const book = { num: 1, author: zoe, ended: true, items: [{ id: 0, user: zoe, type: 1, data, active: true, block: false }] };
+        L.rooms.push({ started: true, collected: true, timer: 0, turn: true, doneAtTurn: false, bot: { closed: false, finished: false, code: '0ZOE0001', books: [book], people: () => 1, close() { this.closed = true; }, done() {}, start() {} } });
+      });
+      for (const p of [A, B]) await stroke(p, [[0.3, 0.3], [0.6, 0.6]]);
+      await sleep(1200);
+      for (const p of [A, B]) await press(p, '.draw .bottom .content-button button');
+      await game.waitFor((e) => e.kind === 'album-wait', 15000);
+      await sleep(1500);
+      await party(A, () => PartyOnGartic.gartic.store().emit(23, { exhibition: 1, narration: 0, orientation: 1 }));
+      const book = () => {
+        const d = PartyOnGartic.gartic.store().data;
+        const users = d.users.filter((u) => !u.viewer);
+        const buttons = [...document.querySelectorAll('.book button')].map((b) => b.textContent.trim()).filter(Boolean);
+        return { author: d.bookAuthor && d.bookAuthor.nick, num: d.bookNum, users: users.map((u) => u.nick), highlighted: users[d.bookNum] && users[d.bookNum].nick, pages: (d.timeline || []).filter((x) => x.data).length, buttons };
+      };
+      const button = (re) => A.page.evaluate((src) => { const b = [...document.querySelectorAll('.book button')].find((x) => new RegExp(src, 'i').test(x.textContent)); if (b) b.click(); return !!b; }, re);
+      await A.page.waitForFunction(() => { const d = PartyOnGartic.gartic.store().data; return d.bookAuthor && d.bookAuthor.nick === 'Zoe' && (d.timeline || []).some((x) => x.data); }, null, { timeout: 60000 });
+      await sleep(1000);
+      let r = await party(A, book);
+      check('Zoe in the players\' list, highlighted on her book', r.users.length === 3 && r.users[2] === 'Zoe' && r.highlighted === 'Zoe', JSON.stringify(r));
+      await A.page.waitForFunction(() => [...document.querySelectorAll('.book button')].some((b) => /back|previous/i.test(b.textContent)), null, { timeout: 15000 }).catch(() => {});
+      r = await party(A, book);
+      check('her book ends the album', !r.buttons.some((t) => /next/i.test(t)), JSON.stringify(r.buttons));
+      await A.page.screenshot({ path: path.join(OUT, 'latecomer-listed.png') });
+      const unknownBefore = game.events.filter((e) => e.kind === 'unknown').length;
+      await button('back|previous');
+      await sleep(1500);
+
+      r = await party(A, book);
+      check('back: the room\'s last book, with "next" to Zoe', r.author !== 'Zoe' && r.num === 1 && r.highlighted === r.author && r.users.includes('Zoe') && r.pages > 0 && r.buttons.some((t) => /next/i.test(t)), JSON.stringify(r));
+      check('Gartic\'s server heard nothing of it', game.events.filter((e) => e.kind === 'unknown').length === unknownBefore);
+      await button('next');
+      await sleep(2500);
+      r = await party(A, book);
+      check('next: Zoe\'s book again', r.author === 'Zoe' && r.highlighted === 'Zoe', JSON.stringify(r));
+      await A.page.waitForFunction(() => [...document.querySelectorAll('.book button')].some((b) => /new|lobby/i.test(b.textContent)), null, { timeout: 15000 }).catch(() => {});
+      await button('new|lobby');
+      await A.page.waitForSelector('.lobby', { timeout: 15000 }).catch(() => {});
+      await sleep(1000);
+      const left = await party(A, () => PartyOnGartic.gartic.store().data.users.map((u) => u.nick));
+      check('back in the lobby: Zoe off the list', left.length === 2 && !left.includes('Zoe'), JSON.stringify(left));
+      return;
+    }
     const A = await player(web, 'A', !!PSOG);
     players.push(A);
     await A.page.click('button:has-text("START")');
