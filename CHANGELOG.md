@@ -1,0 +1,27 @@
+# Changelog
+
+## 0.3.1 (2026-12-06)
+
+- At the end of the party drawing the host gets Gartic's end-of-album buttons straight away (Previous, New game) instead of Next, when only party pages are left. Those pages never show, and the host's extension takes Gartic's server past them
+
+## 0.3.0 (2026-12-06)
+
+- The album is Gartic's own: the first page of a player in the party has the whole drawing, replayed and saved as PNG by Gartic. The other party pages don't show it again, and the host's extension turns them by itself. Players outside the party keep their own page
+- The separate album panel is gone
+
+## 0.2.0 (2026-12-06)
+
+- Works with Ps On Gartic on, in its Gartic look
+- While someone draws, the others see a dot in their colour with their name, and the line following it instead of jumping once a second
+- A line whose last points leave late is finished anyway, when the next piece starts or after 1.5 s
+- Only Artist Tools and Gartic Big Canvas make a player draw alone, and the box says which one
+- Next to Ps On Gartic the box sits at the bottom left, shorter
+
+## 0.1.1 (2026-12-06)
+
+- Everyone with the extension sees the Party tile; only the host can pick it
+- The tile's picture is Masterpiece's, three times, taken from Gartic's own tile
+
+## 0.1.0 (2026-12-06)
+
+- First version: the Party tile in the lobby, the shared drawing live, Gartic's bucket and colour picker on it, undo and redo for everyone, an album panel with the one drawing, the host's removals, and the relay server

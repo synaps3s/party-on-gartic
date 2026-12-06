@@ -1,0 +1,297 @@
+// Two players in the bench's fake Gartic room, each in their own headless Chrome with Party on
+// Gartic loaded, and the Party server running here: lobby tile, Party on, one drawing for both,
+// bucket on the shared drawing, the album. Run: node tests/party.js
+// It needs the Gartic bench (a recorded Gartic client and a fake Gartic server), which is not in
+// this repo: GARTIC_BENCH points to it.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const BENCH = process.env.GARTIC_BENCH || path.join(__dirname, '..', '..', 'banco-gartic');
+const OUT = path.join(__dirname, 'output');
+fs.mkdirSync(OUT, { recursive: true });
+const { chromium } = require(path.join(BENCH, 'node_modules', 'playwright-core'));
+const { Recording } = require(path.join(BENCH, 'lib', 'recording'));
+const { FakeGartic } = require(path.join(BENCH, 'lib', 'fake-gartic'));
+const { startWeb, SOCKET_HOST } = require(path.join(BENCH, 'lib', 'web'));
+
+const EXTENSION = path.join(__dirname, '..', 'extension');
+// PSOG=1: the host also has Ps On Gartic on (its look: PSOG_LOOK, 'gartic' by default)
+const PSOG = process.env.PSOG === '1' ? (process.env.PS_ON_GARTIC || path.join(__dirname, '..', '..', 'ps-on-gartic', 'extension')) : null;
+const PSOG_LOOK = process.env.PSOG_LOOK || 'gartic';
+// a port of its own: the live server may be on 8790
+const PORT = +process.env.PARTY_PORT || 8799;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, extra = '') => { results.push([ok, name]); console.log((ok ? 'OK   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
+
+async function player(web, name, withPsog = false) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-' + name + '-'));
+  const ctx = await chromium.launchPersistentContext(dir, {
+    channel: 'chrome', headless: true, ignoreDefaultArgs: ['--disable-extensions'], ignoreHTTPSErrors: true,
+    viewport: { width: 1500, height: 900 },
+    args: ['--enable-unsafe-extension-debugging', `--host-resolver-rules=MAP garticphone.com 127.0.0.1:${web.port}, MAP ${SOCKET_HOST} 127.0.0.1:${web.port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, '--ignore-certificate-errors'],
+  });
+  const cdp = await ctx.browser().newBrowserCDPSession();
+  const { id } = await cdp.send('Extensions.loadUnpacked', { path: EXTENSION });
+  const isOurs = (w) => w.url().includes(id);
+  const sw = ctx.serviceWorkers().find(isOurs) || await ctx.waitForEvent('serviceworker', { predicate: isOurs, timeout: 5000 }).catch(() => null);
+  if (!sw) throw new Error('no service worker for ' + name);
+  await sw.evaluate((u) => chrome.storage.local.set({ server: u }), 'ws://127.0.0.1:' + PORT);
+  if (withPsog) {
+    await cdp.send('Extensions.loadUnpacked', { path: PSOG });
+    await ctx.addInitScript(([look]) => {
+      if (location.hostname === 'garticphone.com' && window.top === window && !localStorage.getItem('ps-on-gartic:settings')) {
+        localStorage.setItem('ps-on-gartic:settings', JSON.stringify({ lookChosen: true, look }));
+      }
+    }, [PSOG_LOOK]);
+  }
+  const ours = (u) => u.hostname === 'garticphone.com' || u.hostname === SOCKET_HOST;
+  await ctx.route((u) => /^https?:/.test(u.protocol) && !ours(u), (r) => r.abort('blockedbyclient').catch(() => {}));
+  const page = ctx.pages()[0] || await ctx.newPage();
+  const logs = [];
+  page.on('console', (m) => { if (/Party on Gartic|Ps On Gartic/.test(m.text()) || (m.type() === 'error' && !/Failed to load resource/.test(m.text()))) logs.push(name + ' ' + m.type() + ' ' + m.text().slice(0, 200)); });
+  page.on('pageerror', (e) => logs.push(name + ' pageerror ' + e.message));
+  await sleep(500);
+  await page.goto('https://garticphone.com/');
+  return { name, ctx, page, logs, dir };
+}
+
+const party = (p, fn) => p.page.evaluate(fn);
+// Gartic's own buttons, also when Ps On Gartic keeps them out of sight
+const press = (p, sel) => p.page.evaluate((s) => { const e = document.querySelector(s); if (e) e.click(); return !!e; }, sel);
+
+async function paper(p) {
+  return p.page.evaluate(() => {
+    const c = document.querySelector('.draw .core .drawingContainer party-paper') || document.querySelector('.draw .core .drawingContainer canvas');
+    const r = c.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+}
+async function stroke(p, pts, steps = 12) {
+  const r = await paper(p);
+  const at = ([fx, fy]) => [r.x + r.w * fx, r.y + r.h * fy];
+  await p.page.mouse.move(...at(pts[0]));
+  await p.page.mouse.down();
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k];
+    for (let i = 1; i <= steps; i++) await p.page.mouse.move(...at([a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps]));
+  }
+  await p.page.mouse.up();
+}
+// colour of the party layer at a point (fractions of the paper)
+const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
+  const h = document.querySelector('party-paper');
+  const c = h && h.shadowRoot.querySelector('canvas');
+  if (!c) return null;
+  const d = c.getContext('2d').getImageData(Math.round(c.width * fx), Math.round(c.height * fy), 1, 1).data;
+  return [d[0], d[1], d[2]];
+}, [fx, fy]);
+
+(async () => {
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'server.js')], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const serverLog = [];
+  server.stdout.on('data', (d) => serverLog.push(String(d).trim()));
+  server.stderr.on('data', (d) => serverLog.push('ERR ' + String(d).trim()));
+  await sleep(600);
+
+  const recording = new Recording();
+  // ALBUM=hand: the host goes through the album, with a bot (outside the party) as third player;
+  // ALBUM=hand-party: the host goes through the album, everyone in the party
+  const BY_HAND = /^hand/.test(process.env.ALBUM || '');
+  const WITH_BOT = process.env.ALBUM === 'hand';
+  const game = new FakeGartic({ modes: recording.modes(), bots: WITH_BOT ? 1 : 0, botsAfter: 2, screens: [5], turnMs: 120000 });
+  const web = await startWeb({ recording, game });
+  const players = [];
+  try {
+    const A = await player(web, 'A', !!PSOG);
+    players.push(A);
+    await A.page.click('button:has-text("START")');
+    await A.page.waitForSelector('.lobby', { timeout: 15000 });
+    const B = await player(web, 'B');
+    players.push(B);
+    await B.page.click('button:has-text("START")');
+    await B.page.waitForSelector('.lobby', { timeout: 15000 });
+
+    // the tile, for everyone with the extension; only the host can pick it
+    await A.page.waitForSelector('.lobby .party-tile', { timeout: 8000 });
+    check('Party tile in the host\'s lobby', true);
+    await B.page.waitForSelector('.lobby .party-tile', { timeout: 8000 });
+    check('Party tile in the guest\'s lobby too', true);
+    // three copies of Gartic's Masterpiece picture (13 KB each), not the fallback drawing
+    const picture = await B.page.waitForFunction(() => {
+      const bg = document.querySelector('.party-tile figure').style.backgroundImage;
+      return bg.startsWith('url("data:image/svg+xml,') && bg.length > 30000;
+    }, null, { timeout: 5000 }).catch(() => null);
+    check('tile picture made of three Masterpiece pictures', !!picture);
+    await B.page.click('.lobby .party-tile .game');
+    await sleep(800);
+    check('the guest cannot turn Party on', !(await party(B, () => PartyOnGartic.state.party)));
+    await B.page.mouse.move(1, 1);
+    await sleep(500);
+    await B.page.locator('.lobby .list').screenshot({ path: path.join(OUT, 'guest-tile.png') });
+    const joined = await party(A, () => PartyOnGartic.state.members.length);
+    check('both on the Party server', joined === 2, 'members ' + joined);
+
+    await A.page.click('.lobby .party-tile .game');
+    await A.page.waitForFunction(() => PartyOnGartic.state.party, null, { timeout: 8000 });
+    check('Party on for the host', true, 'mode ' + await party(A, () => PartyOnGartic.gartic.mode()));
+    await B.page.waitForFunction(() => PartyOnGartic.state.party, null, { timeout: 5000 });
+    check('Party on for the guest', true);
+    check('guest banner', !!(await B.page.waitForFunction(() => { const h = document.querySelector('party-on-gartic'); return h && h.shadowRoot.querySelector('.banner'); }, null, { timeout: 3000 }).catch(() => null)));
+
+    // Start (Gartic asks "Yes?" with few players)
+    await A.page.click('.lobby button:has-text("START")');
+    const yes = A.page.locator('button:has-text("YES") >> visible=true').first();
+    try { await yes.waitFor({ state: 'visible', timeout: 3000 }); await sleep(300); await yes.click(); } catch (_) {}
+    await game.waitFor((e) => e.kind === 'turn', 15000);
+    await A.page.waitForSelector('.draw .core party-paper', { timeout: 15000 });
+    await B.page.waitForSelector('.draw .core party-paper', { timeout: 15000 });
+    check('party layer on both drawing screens', true);
+    await sleep(1500);
+    await A.page.screenshot({ path: path.join(OUT, 'draw-A.png') });
+
+    for (const p of [A, B]) await p.page.evaluate(() => { window.__own = []; PartyOnGartic.on('own', (o) => __own.push(o.kind + ':' + (o.v ? o.v[0] + ':' + o.v[1] + ':' + o.v.length : o.id) + ':' + PartyOnGartic.party.drawing())); });
+    // A: a closed square; B: a line across the middle
+    await stroke(A, [[0.3, 0.3], [0.6, 0.3], [0.6, 0.7], [0.3, 0.7], [0.3, 0.3]], 10);
+    // B: a line across the bottom, with A looking for B's cursor halfway through it
+    const rb = await paper(B);
+    const atB = (fx, fy) => [rb.x + rb.w * fx, rb.y + rb.h * fy];
+    const bNick = await party(B, () => PartyOnGartic.state.me.nick);
+    await B.page.mouse.move(...atB(0.1, 0.85));
+    await B.page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await B.page.mouse.move(...atB(0.1 + 0.4 * i / 8, 0.85)); await sleep(30); }
+    const cursor = await A.page.waitForFunction(() => {
+      const h = document.querySelector('.drawingContainer party-cursors');
+      const c = h && h.shadowRoot.querySelector('.c:not(.gone)');
+      return c ? { name: c.textContent, left: c.style.left, top: c.style.top } : null;
+    }, null, { timeout: 3000 }).then((h) => h.jsonValue()).catch(() => null);
+    check('A sees B\'s cursor with B\'s name while B draws', !!cursor && cursor.name === bNick && Math.abs(parseFloat(cursor.top) - 85) < 3, JSON.stringify(cursor));
+    const liveLen = await party(A, () => { const l = PartyOnGartic.drawing.live(1516, 848); return l.length ? l[0].length : 0; });
+    check('B\'s line drawn on A up to B\'s cursor', liveLen > 7, liveLen + ' numbers in the live line');
+    await A.page.screenshot({ path: path.join(OUT, 'cursor-A.png') });
+    for (let i = 1; i <= 8; i++) await B.page.mouse.move(...atB(0.5 + 0.4 * i / 8, 0.85));
+    await B.page.mouse.up();
+    const gone = await A.page.waitForFunction(() => {
+      const h = document.querySelector('.drawingContainer party-cursors');
+      return !h || !h.shadowRoot.querySelector('.c:not(.gone)');
+    }, null, { timeout: 2500 }).then(() => true).catch(() => false);
+    check('B\'s cursor goes when B lifts the pen', gone);
+    await sleep(1200);
+    console.log('A own', await A.page.evaluate(() => __own.join(' ')), 'B own', await B.page.evaluate(() => __own.join(' ')));
+    for (const p of [A, B]) await p.page.screenshot({ path: path.join(OUT, 'lines-' + p.name + '.png') });
+    console.log('server pieces', JSON.stringify(game.pieces().map((e) => [e.user, e.d, e.tool, e.id, e.kept])));
+    const ca = await party(A, () => PartyOnGartic.drawing.count());
+    const cb = await party(B, () => PartyOnGartic.drawing.count());
+    // Ps On Gartic's pen may send a stroke as several pieces: the same count on both is what matters
+    check('both have both lines', ca === cb && ca >= 2, 'A ' + ca + ', B ' + cb);
+    const aSeesB = await pixel(A, 0.5, 0.85);
+    const bSeesA = await pixel(B, 0.45, 0.3);
+    check('A sees B\'s line', aSeesB && aSeesB[0] < 80, JSON.stringify(aSeesB));
+    check('B sees A\'s square', bSeesA && bSeesA[0] < 80, JSON.stringify(bSeesA));
+    const hidden = await A.page.evaluate(() => PartyOnGartic.gartic.canvas().style.opacity);
+    check('Gartic\'s own canvas hidden under ours', hidden === '0');
+
+    // B fills inside A's square with the bucket: the fill must stop at A's lines
+    await B.page.click('.draw .tools .tool.fil');
+    await B.page.click('.draw .colors .color >> nth=5').catch(() => {});
+    const r = await paper(B);
+    await B.page.mouse.click(r.x + r.w * 0.45, r.y + r.h * 0.5);
+    await sleep(1200);
+    const fillPiece = game.pieces({ tool: 8 }).slice(-1)[0];
+    check('bucket piece sent by B', !!fillPiece, fillPiece ? fillPiece.bytes + ' bytes' : '');
+    const outside = await pixel(A, 0.15, 0.5);
+    const inside = await pixel(A, 0.45, 0.5);
+    check('fill inside A\'s square, seen by A', inside && !(inside[0] > 240 && inside[1] > 240 && inside[2] > 240), JSON.stringify(inside));
+    check('fill stopped at A\'s lines', outside && outside[0] > 240 && outside[1] > 240 && outside[2] > 240, JSON.stringify(outside));
+
+    // A undoes its last piece: gone for B too (the whole square, without Ps On Gartic)
+    const before = await party(B, () => PartyOnGartic.drawing.count());
+    await press(A, '.draw .tools .tool.undo');
+    await sleep(1000);
+    const countB = await party(B, () => PartyOnGartic.drawing.count());
+    check('A\'s undo reaches B', countB === before - 1, 'B count ' + before + ' -> ' + countB);
+    // redo it
+    await press(A, '.draw .tools .tool.redo');
+    await sleep(1000);
+    check('A\'s redo reaches B', (await party(B, () => PartyOnGartic.drawing.count())) === before);
+
+    // both press Done: Gartic's own album, the party drawing in it once
+    for (const p of [A, B]) await press(p, '.draw .bottom .content-button button');
+    await game.waitFor((e) => e.kind === 'album-wait', 15000);
+    await sleep(1500);
+    await A.page.evaluate((hand) => PartyOnGartic.gartic.store().emit(23, { exhibition: hand ? 0 : 1, narration: 0, orientation: 1 }), BY_HAND);
+    const album = () => {
+      const d = PartyOnGartic.gartic.store().data;
+      const pages = (d.timeline || []).filter((x) => x.type === 1 && Array.isArray(x.data));
+      const buttons = [...document.querySelectorAll('.book .timeline button')].map((b) => b.textContent.trim()).filter(Boolean);
+      return { book: d.bookNum, author: d.bookAuthor && d.bookAuthor.nick, pages: pages.map((x) => x.data.length), party: PartyOnGartic.drawing.all().length, buttons };
+    };
+    const hostNick = await party(A, () => PartyOnGartic.state.me.nick);
+    const lastBook = WITH_BOT ? 0 : 1; // with only party books after it, the first shows as the last
+    if (BY_HAND) {
+      // the host shows the first page, as with Gartic's button
+      await game.waitFor((e) => e.kind === 'book' && e.book === 0, 15000);
+      await sleep(800);
+      await party(A, () => { const s = PartyOnGartic.gartic.store(); s.emit(9, s.data.timeline.length - 1); });
+      await game.waitFor((e) => e.kind === 'book-end' && e.book === 0, 15000);
+    } else {
+      await game.waitFor((e) => e.kind === 'page' && e.book === 0, 30000);
+    }
+    await sleep(1500);
+    for (const p of [A, B]) {
+      const r = await party(p, album);
+      check('first book: the whole party drawing, for ' + p.name, r.book === lastBook && r.author === hostNick && r.pages.length === 1 && r.pages[0] === r.party, JSON.stringify(r));
+    }
+    await sleep(2500);
+    await A.page.screenshot({ path: path.join(OUT, 'album-A.png') });
+    if (WITH_BOT) {
+      await party(A, () => PartyOnGartic.gartic.store().emit(16, 0));
+      // B's book: the server goes through it, the album stays on the drawing
+      await game.waitFor((e) => e.kind === 'page' && e.book === 1, 15000);
+      check('the host\'s extension showed the second book by itself', true);
+      await game.waitFor((e) => e.kind === 'next' && e.from === 1, 15000);
+      check('and went on to the next book by itself', true);
+      await game.waitFor((e) => e.kind === 'book' && e.book === 2, 15000);
+      await sleep(1200);
+      await party(A, () => { const s = PartyOnGartic.gartic.store(); s.emit(9, s.data.timeline.length - 1); });
+      await game.waitFor((e) => e.kind === 'book-end' && e.book === 2, 15000);
+      await sleep(800);
+      const r = await party(B, album);
+      check('the bot\'s book (outside the party) shows as Gartic sent it', r.book === 2 && /Bot/.test(r.author || '') && r.pages.length === 1 && r.pages[0] === 1, JSON.stringify(r));
+      await B.page.screenshot({ path: path.join(OUT, 'album-B-bot.png') });
+    } else {
+      const h = await party(A, album);
+      check('the host gets the end of the album, no "next"', !h.buttons.some((t) => /next|prossim/i.test(t)), JSON.stringify(h.buttons));
+      if (BY_HAND) {
+        await game.waitFor((e) => e.kind === 'next' && e.from === 0, 15000);
+        check('the host\'s extension took the server on to B\'s book', true);
+        await game.waitFor((e) => e.kind === 'page' && e.book === 1, 15000);
+        check('and through it', true);
+      } else {
+        await game.waitFor((e) => e.kind === 'page' && e.book === 1, 30000);
+      }
+      await sleep(1500);
+      for (const p of [A, B]) {
+        const r = await party(p, album);
+        check('B\'s book never shows, for ' + p.name, r.book === 1 && r.author === hostNick && r.pages.length === 1 && r.pages[0] === r.party, JSON.stringify(r));
+      }
+      await B.page.screenshot({ path: path.join(OUT, 'album-B-end.png') });
+    }
+    check('no panel of our own over the album', await party(B, () => { const h = document.querySelector('party-on-gartic'); return !h || !h.shadowRoot || !h.shadowRoot.querySelector('.album'); }));
+  } catch (e) {
+    check('run', false, e.message);
+    console.log('--- last Gartic events\n' + game.events.slice(-12).map((x) => JSON.stringify(x).slice(0, 200)).join('\n'));
+    for (const p of players) await p.page.screenshot({ path: path.join(OUT, 'error-' + p.name + '.png') }).catch(() => {});
+  } finally {
+    for (const p of players) { console.log(p.logs.slice(-15).join('\n')); await p.ctx.close().catch(() => {}); fs.rmSync(p.dir, { recursive: true, force: true }); }
+    game.close();
+    await web.close();
+    server.kill();
+    console.log('--- server\n' + serverLog.join('\n'));
+    const bad = results.filter((r) => !r[0]).length;
+    console.log(bad ? bad + ' failed' : 'all passed');
+    process.exit(bad ? 1 : 0);
+  }
+})();

@@ -1,0 +1,17 @@
+const DEFAULT_SERVER = 'ws://127.0.0.1:8790';
+const input = document.getElementById('server');
+const note = document.getElementById('note');
+
+chrome.storage.local.get('server').then(({ server }) => { input.value = server || DEFAULT_SERVER; });
+
+function save(value) {
+  let v = value.trim() || DEFAULT_SERVER;
+  if (/^https?:\/\//i.test(v)) v = v.replace(/^http/i, 'ws');
+  if (!/^wss?:\/\//i.test(v)) v = 'wss://' + v;
+  input.value = v;
+  chrome.storage.local.set({ server: v }).then(() => { note.textContent = 'Saved. Reload Gartic to use it.'; });
+}
+
+document.getElementById('save').addEventListener('click', () => save(input.value));
+document.getElementById('reset').addEventListener('click', () => save(DEFAULT_SERVER));
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(input.value); });

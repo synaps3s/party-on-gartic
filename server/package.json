@@ -1,0 +1,13 @@
+{
+  "name": "party-on-gartic-server",
+  "version": "0.3.1",
+  "private": true,
+  "description": "Relay for Party on Gartic: passes each player's lines, undos and cursors to the others in the same Gartic room.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}
