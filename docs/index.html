@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#6b3fe6">
+  <title>Party on Gartic | Late to the party? Draw anyway.</title>
+  <meta name="description" content="A Chrome extension for Gartic Phone. Latecomers: a link that lets people who arrive after the start still play the host's Masterpiece. Party mode: one drawing for the whole room.">
+  <link rel="icon" type="image/png" href="images/favicon.png">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Party on Gartic">
+  <meta property="og:description" content="Late to the party? Draw anyway. A Chrome extension for Gartic Phone.">
+  <meta property="og:url" content="https://synaps3s.github.io/party-on-gartic/">
+  <meta property="og:image" content="https://synaps3s.github.io/party-on-gartic/images/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-out" viewBox="0 0 16 16"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M4 18h16l1.2-10-5.2 4L12 5l-4 7-5.2-4z" fill="#ffb81f" stroke="#22184d" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="3.5" fill="#fff" stroke="#22184d" stroke-width="2"/><path d="M12 8V4.5" stroke="#22184d" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="4" r="1.6" fill="#22184d"/><circle cx="9.3" cy="13.3" r="1.5" fill="#22184d"/><circle cx="14.7" cy="13.3" r="1.5" fill="#22184d"/></symbol>
+  <symbol id="i-late" viewBox="0 0 24 24"><path d="M4.6 9.2A8 8 0 1 1 4 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.2 5.2 4.6 9.2 8.6 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-party" viewBox="0 0 24 24"><path d="M3.5 3.5 10 18l1.8-6.2L18 10z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 13.5l7 2.2-2.8 1.1-1.1 2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 20 20"><path d="M2.5 2.5 8 17l2-6 6-2z" fill="currentColor" stroke="#22184d" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 5 3 9l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 9H12a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 20 20"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-again" viewBox="0 0 20 20"><path d="M15.6 11.4A6 6 0 1 1 14 5.6M14.6 2v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+</svg>
+
+<header class="nav">
+  <a class="brand" href="#top"><img src="images/icon.png" alt="" width="34" height="34">Party on Gartic</a>
+  <nav class="navlinks" aria-label="Sections">
+    <a href="#latecomers">Latecomers</a>
+    <a href="#party">Party mode</a>
+    <a href="#questions">Questions</a>
+    <a href="https://github.com/synaps3s/party-on-gartic">GitHub <svg class="i"><use href="#i-out"/></svg></a>
+    <a class="navget" href="#get">Get it</a>
+  </nav>
+</header>
+
+<main id="top">
+
+  <section class="hero">
+    <svg class="rays" viewBox="0 0 120 80" aria-hidden="true">
+      <path d="M18 62 6 54M40 40 34 20M66 36 74 14M92 50 112 40" fill="none" stroke="#ffb81f" stroke-width="9" stroke-linecap="round"/>
+    </svg>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <h1>Late to the party? Draw anyway.</h1>
+        <p class="lead">Party on Gartic gives the host of a Masterpiece a link for whoever turns up after the start. They play in a room of their own, and their drawings land at the end of the host's album.</p>
+        <p class="try">
+          <svg class="try-arrow" viewBox="0 0 90 40" aria-hidden="true"><path d="M4 30C24 4 52 2 78 18M66 8l13 10-15 6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Try it here. This time you're the one who's late.
+        </p>
+        <div class="actions">
+          <a class="cta" href="#get">Get Party on Gartic</a>
+          <a class="textlink" href="#apart">It also has a Party mode</a>
+        </div>
+      </div>
+
+      <div class="demo" id="demo" data-state="closed">
+        <div class="demo-top">
+          <b id="roomTitle">Mia's room</b>
+          <span class="pill" id="roomStatus">Masterpiece, round in progress</span>
+        </div>
+        <div class="demo-body">
+          <ol class="players" id="players" aria-label="Players"></ol>
+          <div class="stage">
+
+            <div class="st st-closed" data-for="closed">
+              <svg class="door" viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="46" fill="#f3efff" stroke="#22184d" stroke-width="5"/>
+                <path d="M60 32v28l18 11" fill="none" stroke="#22184d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M96 22l10-10M104 34l13-4M84 12l3-12" stroke="#ff4d88" stroke-width="5" stroke-linecap="round"/>
+              </svg>
+              <h2 class="st-title">This game has already started.</h2>
+              <p>Normally you'd wait for the next one. But Mia turned on Latecomers and shared the link.</p>
+              <form class="join" id="joinForm">
+                <label for="lateName">Your name</label>
+                <div class="join-row">
+                  <input id="lateName" maxlength="12" placeholder="You" autocomplete="off" spellcheck="false">
+                  <button class="btn" type="submit">Open Mia's link</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="st st-ready" data-for="ready" hidden>
+              <div class="count" id="countNum" aria-live="polite">3</div>
+              <h2 class="st-title">You're in a room of your own.</h2>
+              <p>A bot with Mia's name runs it, from Mia's browser. It waits a moment, so people arriving together draw together.</p>
+            </div>
+
+            <div class="st st-draw" data-for="draw" hidden>
+              <div class="drawhead">
+                <span>Draw anything. It's a Masterpiece.</span>
+                <span class="timer"><b id="timeLeft">0:45</b> until Mia's round ends</span>
+              </div>
+              <div class="sheet"><canvas id="lateCanvas" aria-label="Your drawing. Draw with the mouse, a pen or a finger."></canvas></div>
+              <div class="tools">
+                <div class="swatches" role="radiogroup" aria-label="Colour" id="swatches"></div>
+                <div class="sizes" role="radiogroup" aria-label="Size">
+                  <button type="button" data-size="5" aria-pressed="true" aria-label="Thin"><i style="width:6px;height:6px"></i></button>
+                  <button type="button" data-size="13" aria-pressed="false" aria-label="Thick"><i style="width:13px;height:13px"></i></button>
+                </div>
+                <button type="button" class="iconbtn" id="lateUndo" aria-label="Undo"><svg><use href="#i-undo"/></svg></button>
+                <button type="button" class="btn btn-done" id="lateDone">Done</button>
+              </div>
+            </div>
+
+            <div class="st st-album" data-for="album" hidden>
+              <div class="bookhead">
+                <span class="av" id="bookAvatar"></span>
+                <b id="bookName">Mia</b>
+                <span class="booknote" id="bookNote"></span>
+              </div>
+              <div class="sheet"><canvas id="albumCanvas" aria-label="The host's album"></canvas><p class="empty" id="emptyNote" hidden>An empty page. It still counts.</p></div>
+              <div class="albumfoot">
+                <span id="bookCount">Book 1 of 6</span>
+                <button type="button" class="btn" id="albumNext">Next <svg class="i"><use href="#i-next"/></svg></button>
+                <button type="button" class="btn" id="albumAgain" hidden><svg class="i"><use href="#i-again"/></svg> Play it again</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="apart" id="apart">
+    <div class="wrap">
+      <div class="apart-head">
+        <h2>Two things, apart.</h2>
+        <p>Party on Gartic is for anyone who plays Gartic Phone. Latecomers and Party mode don't need each other: use one, the other, or both.</p>
+      </div>
+      <div class="compare" role="table" aria-label="Latecomers and Party mode compared">
+        <div class="crow chead" role="row">
+          <span role="columnheader"></span>
+          <a role="columnheader" class="ccol c-late" href="#latecomers"><svg><use href="#i-late"/></svg>Latecomers</a>
+          <a role="columnheader" class="ccol c-party" href="#party"><svg><use href="#i-party"/></svg>Party mode</a>
+        </div>
+        <div class="crow" role="row">
+          <span role="rowheader">What it does</span>
+          <span role="cell">Lets people who arrive after the start play your Masterpiece.</span>
+          <span role="cell">One drawing for everyone in the room who has it on.</span>
+        </div>
+        <div class="crow" role="row">
+          <span role="rowheader">Who needs the extension</span>
+          <span role="cell">Only the host.</span>
+          <span role="cell">Everyone who wants to draw together. The others play as usual.</span>
+        </div>
+        <div class="crow" role="row">
+          <span role="rowheader">Where you turn it on</span>
+          <span role="cell">In the box next to Gartic's lobby, once you pick Masterpiece.</span>
+          <span role="cell">In the extension's popup, then reload Gartic.</span>
+        </div>
+        <div class="crow" role="row">
+          <span role="rowheader">Which game</span>
+          <span role="cell">Masterpiece.</span>
+          <span role="cell">Party, a game it adds to Gartic's lobby. It's a Masterpiece underneath.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec-late" id="latecomers">
+    <div class="wrap">
+      <div class="sechead">
+        <svg class="secicon"><use href="#i-late"/></svg>
+        <h2>Latecomers</h2>
+        <p>Gartic makes whoever comes after the start wait for the next game. With Latecomers, they play this one.</p>
+      </div>
+      <div class="late-grid">
+        <ol class="steps">
+          <li><b>Pick Masterpiece.</b> The Latecomers box shows at the top left of Gartic's lobby. Turn it on.</li>
+          <li><b>Share the link.</b> Until the game starts, it brings people straight into your room.</li>
+          <li><b>Start without waiting.</b> After the start, the same link opens a room of their own, run in the background by a bot with your name. Their round ends when yours does.</li>
+          <li><b>Show the album.</b> Their drawings come after your players', and they join Gartic's list of players while it lasts. Next and Previous go through them.</li>
+        </ol>
+        <div class="shots">
+          <figure class="shot">
+            <img src="images/latecomers-lobby.webp" width="1280" height="800" loading="lazy" alt="Gartic's lobby with the Latecomers box at the top left, its link and a Copy button">
+            <figcaption>The box, the link, a Copy button.</figcaption>
+          </figure>
+          <figure class="shot tilt">
+            <img src="images/latecomers-album.webp" width="1280" height="800" loading="lazy" alt="Gartic's album with Zoe, who came late, highlighted in the list of players and her drawing on screen">
+            <figcaption>Zoe came late. Her book ends the album.</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="who">
+        <h3>Who sees what</h3>
+        <dl>
+          <div><dt>The host</dt><dd>Their room as always, and the latecomers' books at the end of the album.</dd></div>
+          <div><dt>The players in the room</dt><dd>A normal Masterpiece.</dd></div>
+          <div><dt>A latecomer</dt><dd>A room of their own with the host's bot, the round ending with the host's, and their own album.</dd></div>
+        </dl>
+        <p class="note">The link stays the same from game to game, and it follows your room only while it has a Masterpiece.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec-party" id="party">
+    <div class="wrap">
+      <div class="sechead">
+        <svg class="secicon"><use href="#i-party"/></svg>
+        <h2>Party mode</h2>
+        <p>One drawing for the whole room, with everyone's pen on the same paper. It stays off until you turn it on.</p>
+      </div>
+
+      <div class="partybox">
+        <div class="popup">
+          <img src="images/icon.png" alt="" width="40" height="40">
+          <div>
+            <b>Party mode</b>
+            <span id="switchNote">Off. Everyone draws on their own sheet.</span>
+          </div>
+          <button type="button" class="switch" id="partySwitch" role="switch" aria-checked="false" aria-label="Party mode"><i></i></button>
+        </div>
+        <div class="paper" id="partyPaper">
+          <canvas id="partyCanvas" aria-label="A shared paper. Draw on it with the mouse, a pen or a finger."></canvas>
+          <div class="tags" id="partyTags" aria-hidden="true"></div>
+          <p class="paper-hint" id="paperHint"><b>Your own sheet.</b>Draw on it, then turn on Party mode to see who else is drawing.</p>
+        </div>
+      </div>
+
+      <div class="party-grid">
+        <ul class="feats">
+          <li><b>Live lines with names.</b> While someone draws, you see their dot, their name and the line following it.</li>
+          <li><b>A bucket that sees everyone.</b> Gartic's bucket stops at everyone's lines, not only yours.</li>
+          <li><b>Undo your own lines.</b> Undo and redo take back yours, for everyone.</li>
+          <li><b>A map when zoomed in.</b> At up to 3x, a map in the corner shows the whole drawing and where the others are.</li>
+          <li><b>The album shows it once.</b> Gartic's own album, replayed and saved by Gartic, with the party drawing in it once.</li>
+          <li><b>Built for big rooms.</b> Gartic takes up to 50 players. Party is made for 40 and more.</li>
+        </ul>
+        <div class="howto">
+          <h3>How to play</h3>
+          <ol class="steps steps-small">
+            <li>Everyone who wants to draw together turns on Party mode.</li>
+            <li>The host picks Party in Gartic's lobby.</li>
+            <li>Start, and draw.</li>
+            <li>Press Done. The album shows the drawing once.</li>
+          </ol>
+          <figure class="shot">
+            <img src="images/party-drawing.webp" width="1280" height="800" loading="lazy" alt="Two players drawing one scene together in Gartic, with named cursors">
+            <figcaption>The real thing, in Gartic.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" id="questions">
+    <div class="wrap faq-wrap">
+      <div class="faq-side">
+        <h2>Questions</h2>
+        <p>Something else? Ask on <a href="https://github.com/synaps3s/party-on-gartic/issues">GitHub</a>.</p>
+      </div>
+      <div class="qs">
+        <details>
+          <summary>Do the other players need the extension?</summary>
+          <p>For Latecomers, no: only the host. For Party mode, everyone who wants to draw together needs it with Party mode on. The others play a normal Masterpiece and don't notice a thing.</p>
+        </details>
+        <details>
+          <summary>Can several streamers use it at the same time?</summary>
+          <p>Yes. Every host has a link of their own, and each host's latecomer rooms run in that host's browser. Party rooms are kept apart by Gartic's own room code.</p>
+        </details>
+        <details>
+          <summary>Does it change the game?</summary>
+          <p>No. Everyone draws with Gartic's own pen, on their own sheet, within Gartic's own limits. It can't do anything a player couldn't do by hand.</p>
+        </details>
+        <details>
+          <summary>What if I pick another game, or leave?</summary>
+          <p>The link brings nobody until you have a Masterpiece again. The page it opens tries again by itself, so whoever is waiting gets in as soon as you're back.</p>
+        </details>
+        <details>
+          <summary>Does it work with my other Gartic extensions?</summary>
+          <p>Ps On Gartic in its Gartic look works with both. Artist Tools and Gartic Big Canvas redraw Gartic's paper, so in Party mode whoever has them draws alone, and the box says why. Extensions that only change the look make no difference.</p>
+        </details>
+        <details>
+          <summary>What does it send, and where?</summary>
+          <p>Only what the two features need, to Gartic Phone and to the extension's own small server. No account, no analytics, no ads. The details are in the <a href="privacy.html">privacy policy</a>.</p>
+        </details>
+        <details>
+          <summary>Which browsers?</summary>
+          <p>Chrome 116 or later, and the browsers built on it, on a computer.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="get" id="get">
+    <div class="wrap get-wrap">
+      <img class="get-icon" src="images/icon-512.png" alt="" width="160" height="160" loading="lazy">
+      <h2>Let them in.</h2>
+      <p>Free, and the source is on GitHub.</p>
+      <span class="cta cta-soon" aria-disabled="true">On the Chrome Web Store soon</span>
+      <p class="small">Want to run it with a server of your own? The <a href="https://github.com/synaps3s/party-on-gartic#how-to-install">guide on GitHub <svg class="i"><use href="#i-out"/></svg></a> has everything.</p>
+      <a class="sibling" href="https://synaps3s.github.io/ps-on-gartic/">
+        <img src="images/ps-on-gartic.png" alt="" width="56" height="56" loading="lazy">
+        <span><b>Also by synaps3s: Ps On Gartic</b>A bigger paper, real brushes and a whole studio around your Gartic drawings. It plays well with Party on Gartic.</span>
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Party on Gartic, made by synaps3s. An independent fan project, not made by or connected with Gartic Phone.</p>
+  <nav aria-label="Links">
+    <a href="https://github.com/synaps3s/party-on-gartic">Source on GitHub</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="https://synaps3s.github.io/ps-on-gartic/">Ps On Gartic</a>
+  </nav>
+</footer>
+
+<script src="script.js" defer></script>
+</body>
+</html>

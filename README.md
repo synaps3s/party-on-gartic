@@ -9,6 +9,8 @@ A Chrome extension I made for [Gartic Phone](https://garticphone.com), for anyon
 
 Neither one changes the game. Everyone draws with Gartic's own pen, on their own sheet, within Gartic's own limits.
 
+The website, where you can try being the latecomer yourself: **[synaps3s.github.io/party-on-gartic](https://synaps3s.github.io/party-on-gartic/)**.
+
 [Latecomers](#latecomers) · [Party mode](#party-mode) · [How to install](#how-to-install) · [The server](#the-server) · [How I built it](#how-i-built-it) · [Tests](#tests) · [What's next](#whats-next) · [Credits](#credits)
 
 ## Latecomers
