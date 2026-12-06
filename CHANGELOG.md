@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 (2026-12-06)
+
+- Latecomers, for the host of a Masterpiece: a link of yours on the Party server. Until the game starts it brings people to your room; after, to a room of their own that your extension opens in the background, with no tab. There they draw while you do, their round ends when you press Done, and their drawings come at the end of your album. Only the host needs the extension
+- The server's address can be built in with `extension/config.js`, which stays out of the repo. **Default** in the popup goes back to it, and keeps following it in later updates
+- `server/install.sh` sets up the server on a Linux machine (service, nginx, HTTPS), and `server/worker.js` is a Cloudflare Worker that keeps the server's address hidden
+
+## 0.4.0 (2026-12-06)
+
+- While Gartic's zoom is on, a map of the whole paper in its bottom right corner: the party's drawing, the part on screen, and a dot where each of the others is drawing. Press or drag on it to move the view there
+
 ## 0.3.1 (2026-12-06)
 
 - At the end of the party drawing the host gets Gartic's end-of-album buttons straight away (Previous, New game) instead of Next, when only party pages are left. Those pages never show, and the host's extension takes Gartic's server past them

@@ -5,3 +5,5 @@ tests/output/
 prove/
 LEGGIMI.md
 PROGETTO.md
+server/links.json
+extension/config.js

@@ -2,7 +2,9 @@
 // (https only, its content policy) don't apply, and a ws:// address on the local network works.
 // One connection per Gartic tab, for as long as its port is open.
 
-const DEFAULT_SERVER = 'ws://127.0.0.1:8790';
+// config.js (not in the repo, see config.example.js) sets the Party server's address
+try { importScripts('config.js'); } catch (_) { /* none: this computer's server */ }
+const DEFAULT_SERVER = self.PARTY_SERVER || 'ws://127.0.0.1:8790';
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'party') return;

@@ -67,6 +67,7 @@
   // Gartic reads its messages through onmessage (engine.io): the album's can be changed or held
   // back there for Gartic alone, other extensions listening with addEventListener get them as sent
   const onmessage = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
+  let reader = null; // Gartic's own, on its latest connection: { ws, fn }
   function filter(ws) {
     let fn = null;
     Object.defineProperty(ws, 'onmessage', {
@@ -74,13 +75,16 @@
       get: () => fn,
       set(f) {
         fn = f;
+        if (typeof f === 'function') reader = { ws, fn: f };
         onmessage.set.call(ws, typeof f !== 'function' ? f : function (e) {
           let d = e.data;
           if (typeof d === 'string' && d.startsWith('42[2,')) {
             try { d = P.album.incoming(d); } catch (err) { P.warn('Could not put the party drawing in the album', err); d = e.data; }
             if (d === null) return undefined;
           }
-          return f.call(this, d === e.data ? e : new MessageEvent('message', { data: d, origin: e.origin, lastEventId: e.lastEventId }));
+          const out = f.call(this, d === e.data ? e : new MessageEvent('message', { data: d, origin: e.origin, lastEventId: e.lastEventId }));
+          if (typeof d === 'string' && d.startsWith('42[2,')) P.emit('delivered', d);
+          return out;
         });
       },
     });
@@ -96,11 +100,21 @@
     });
   } catch (e) { P.warn('Cannot watch Gartic\'s connection', e); }
 
+  // a message to Gartic as if its server had sent it (latecomers' books at the end of the album)
+  P.socket = {
+    give(d) {
+      if (!reader || reader.ws.readyState !== 1) return false;
+      reader.fn.call(reader.ws, new MessageEvent('message', { data: d }));
+      return true;
+    },
+  };
+
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (d) {
     if (typeof d === 'string' && isGartic(this)) {
       listen(this);
       if (d.startsWith('42[2,7,')) { try { own(d); } catch (e) { P.warn('Could not read a line', e); } }
+      else if (d.startsWith('42[2,15,')) P.emit('done', d === '42[2,15,true]');
     }
     return send.apply(this, arguments);
   };

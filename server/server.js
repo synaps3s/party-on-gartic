@@ -1,6 +1,12 @@
 // Party on Gartic: passes each player's lines to the others in the same Gartic room and keeps
 // the room's drawing for late joiners and reloads. Gartic itself is never touched here.
+// It also keeps the hosts' latecomer links: GET /<id> (or /j/<id>, the first ones) sends whoever opens one to the Gartic
+// room the host's extension says is open for them.
 
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = +process.env.PORT || 8790;
@@ -10,6 +16,9 @@ const MAX_PIECES = 60000;                  // per round
 const EMPTY_ROOM_MS = 30 * 60 * 1000;
 const RATE = { per: 1000, most: 80 };      // messages per second per connection
 const CURSOR_MS = 60;                      // the cursors of a room go out together, this often
+const LINKS_FILE = process.env.LINKS_FILE || path.join(__dirname, 'links.json');
+// who may connect: the extension's service worker, or Gartic's page
+const ORIGIN_OK = (o) => !o || /^chrome-extension:\/\//.test(o) || /^https:\/\/([a-z0-9-]+\.)?garticphone\.com$/.test(o);
 
 const rooms = new Map();  // id -> room
 const codes = new Map();  // Gartic room code -> room id
@@ -45,7 +54,57 @@ function state(room, ws = null) {
 }
 const members = (room) => toAll(room, { type: 'members', members: memberList(room) });
 
-const wss = new WebSocketServer({ host: HOST, port: PORT, maxPayload: MAX_MESSAGE });
+// ----- latecomer links: id -> { hash of the host's secret, target room, language } -----
+
+const links = new Map();
+try { for (const [id, l] of Object.entries(JSON.parse(fs.readFileSync(LINKS_FILE, 'utf8')))) links.set(id, { hash: l.hash, target: null, lang: l.lang || 'en', at: l.at || 0 }); } catch { /* none yet */ }
+let saving = 0;
+function saveLinks() {
+  if (saving) return;
+  saving = setTimeout(() => {
+    saving = 0;
+    const out = {};
+    for (const [id, l] of links) out[id] = { hash: l.hash, lang: l.lang, at: l.at };
+    fs.writeFile(LINKS_FILE, JSON.stringify(out), () => {});
+  }, 2000);
+}
+const hashOf = (secret) => crypto.createHash('sha256').update(secret).digest('hex');
+
+function setLink(m) {
+  if (typeof m.id !== 'string' || !/^[a-z0-9]{6,16}$/.test(m.id) || typeof m.secret !== 'string' || m.secret.length < 16 || m.secret.length > 64) return false;
+  const hash = hashOf(m.secret);
+  let l = links.get(m.id);
+  if (!l) { l = { hash, target: null, lang: 'en', at: 0 }; links.set(m.id, l); log('link', m.id); }
+  if (l.hash !== hash) return false;
+  l.target = typeof m.target === 'string' && /^[0-9A-Za-z_-]{6,40}$/.test(m.target) ? m.target : null;
+  if (typeof m.lang === 'string' && /^[a-z]{2}(-[a-z]{2})?$/i.test(m.lang)) l.lang = m.lang.toLowerCase();
+  l.at = Date.now();
+  saveLinks();
+  return true;
+}
+
+const PAGE = (title, text, again) => '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+  + (again ? '<meta http-equiv="refresh" content="' + again + '">' : '') + '<title>' + title + '</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;'
+  + 'font:16px/1.4 system-ui,sans-serif;background:#6e46d5;color:#fff;text-align:center}main{max-width:340px;padding:24px}b{display:block;font-size:20px;margin-bottom:8px}'
+  + 'small{display:block;opacity:.75;margin-bottom:18px}</style></head><body><main><small>Party on Gartic · Gartic Phone</small><b>' + title + '</b>' + text + '</main></body></html>';
+
+const server = http.createServer((req, res) => {
+  const m = /^\/(?:j\/)?([a-z0-9]{6,16})\/?$/.exec((req.url || '').split('?')[0]);
+  if (req.method !== 'GET' || !m) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
+  const l = links.get(m[1]);
+  res.setHeader('cache-control', 'no-store');
+  if (l && l.target) {
+    res.writeHead(302, { location: 'https://garticphone.com/' + l.lang + '/' + l.target });
+    res.end();
+    return;
+  }
+  res.writeHead(l ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
+  res.end(l ? PAGE('Not open right now', 'The game you were invited to isn\'t taking players at the moment. This page tries again by itself.', 4)
+    : PAGE('Link not found', 'Ask for the link again.'));
+});
+server.listen(PORT, HOST);
+
+const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE, verifyClient: ({ origin }) => ORIGIN_OK(origin) });
 
 wss.on('connection', (ws, req) => {
   let room = null;
@@ -72,6 +131,11 @@ wss.on('connection', (ws, req) => {
       log('hello', room.id, me.nick, me.host ? '(host)' : '', me.solo ? '(solo: ' + me.solo + ')' : '');
       state(room, ws);
       members(room);
+      return;
+    }
+    if (m.type === 'late') {
+      // the host's extension says where its latecomer link goes now
+      send(ws, { type: 'late', ok: setLink(m) });
       return;
     }
     if (!room || !me) return;
@@ -191,4 +255,4 @@ setInterval(() => {
   }
 }, 20000);
 
-log('Party on Gartic server on ws://' + HOST + ':' + PORT);
+log('Party on Gartic server on http and ws://' + HOST + ':' + PORT);

@@ -59,7 +59,7 @@
 
   // real input only: what other extensions replay to Gartic is the same stroke again
   window.addEventListener('pointerdown', (e) => {
-    if (!e.isTrusted || !active()) return;
+    if (!e.isTrusted || !active() || (e.target && e.target.tagName === 'PARTY-ON-GARTIC')) return; // our map over the paper
     const p = paperPoint(e);
     if (!onPaper(p)) return;
     down = true;

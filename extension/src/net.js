@@ -3,7 +3,7 @@
 (() => {
   const P = window.PartyOnGartic;
   const KEY = '__partyOnGartic';
-  let open = false, wanted = false, retry = 0, timer = 0;
+  let open = false, wanted = false, retry = 0, timer = 0, url = '';
   const post = (msg) => window.postMessage({ [KEY]: 'out', msg }, location.origin);
 
   function again() {
@@ -18,6 +18,7 @@
     if (m.op === 'open') {
       open = true;
       retry = 0;
+      url = m.url || '';
       P.log('Connected to ' + m.url);
       P.emit('net-open');
     } else if (m.op === 'close') {
@@ -35,6 +36,7 @@
   P.net = {
     start() { if (wanted) return; wanted = true; post({ op: 'connect' }); },
     open: () => open,
+    url: () => url,
     send(obj) { if (!open) return false; post({ op: 'send', data: JSON.stringify(obj) }); return true; },
   };
 })();

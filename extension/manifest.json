@@ -3,7 +3,7 @@
   "minimum_chrome_version": "116",
   "name": "Party on Gartic",
   "description": "Party mode for Gartic Phone: everyone in the room with Party on Gartic draws one drawing together.",
-  "version": "0.3.1",
+  "version": "0.5.0",
   "permissions": [
     "storage"
   ],
@@ -52,7 +52,9 @@
         "src/lobby.js",
         "src/canvas.js",
         "src/cursors.js",
+        "src/minimap.js",
         "src/album.js",
+        "src/late.js",
         "src/start.js"
       ]
     }

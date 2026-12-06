@@ -160,5 +160,5 @@
     else detach();
   }
 
-  P.canvas = { start() { setInterval(P.safe(tick), 250); }, over };
+  P.canvas = { start() { setInterval(P.safe(tick), 250); }, over, layer: () => (layer && layer.isConnected ? layer : null) };
 })();

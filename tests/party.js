@@ -217,6 +217,50 @@ const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
     await sleep(1000);
     check('A\'s redo reaches B', (await party(B, () => PartyOnGartic.drawing.count())) === before);
 
+    // A zooms in with Gartic's + key: the map of the paper shows, B's dot on it while B draws, a
+    // press on it moves the view (Gartic's own zoom then goes on from there), and a line drawn
+    // there lands in the same place for B
+    const ra = await paper(A);
+    await A.page.mouse.move(ra.x + ra.w * 0.5, ra.y + ra.h * 0.5);
+    for (let i = 0; i < 3; i++) { await A.page.keyboard.press('Equal'); await sleep(150); }
+    await sleep(500);
+    const mapBox = () => A.page.evaluate(() => {
+      const b = PartyOnGartic.minimap.box();
+      if (!b || !b.isConnected) return null;
+      const r = b.getBoundingClientRect();
+      const v = b.querySelector('.view').style;
+      return { x: r.left, y: r.top, w: r.width, h: r.height, view: [v.left, v.top, v.width, v.height].map(parseFloat),
+        zoom: document.querySelector('.draw .core .drawing').style.transform, dots: b.querySelectorAll('.dot').length };
+    });
+    const m1 = await mapBox();
+    check('zoomed in: the map of the paper shows', !!m1 && /scale\(2\.2/.test(m1.zoom), JSON.stringify(m1));
+    await press(B, '.draw .tools .tool.pen');
+    const rb2 = await paper(B);
+    await B.page.mouse.move(rb2.x + rb2.w * 0.15, rb2.y + rb2.h * 0.2);
+    await B.page.mouse.down();
+    for (let i = 1; i <= 6; i++) { await B.page.mouse.move(rb2.x + rb2.w * (0.15 + 0.02 * i), rb2.y + rb2.h * 0.2); await sleep(60); }
+    await sleep(300);
+    const m2 = await mapBox();
+    check('B\'s dot on A\'s map while B draws', !!m2 && m2.dots === 1, JSON.stringify(m2 && m2.dots));
+    await B.page.mouse.up();
+    await A.page.mouse.click(m1.x + 3 + (m1.w - 6) * 0.88, m1.y + 3 + (m1.h - 6) * 0.85);
+    await sleep(300);
+    const m3 = await mapBox();
+    check('a press on the map moves the view there', !!m3 && m3.view[0] > 40 && m3.view[1] > 40, JSON.stringify(m3 && m3.view));
+    await A.page.screenshot({ path: path.join(OUT, 'map-A.png') });
+    await A.page.keyboard.press('Equal');
+    await sleep(400);
+    const m4 = await mapBox();
+    check('Gartic\'s zoom goes on from the moved view', !!m4 && m4.view[0] > 40 && m4.view[1] > 40 && /scale\(2\.6/.test(m4.zoom), JSON.stringify(m4 && [m4.view, m4.zoom]));
+    const whiteBefore = await pixel(B, 0.74, 0.72);
+    await stroke(A, [[0.68, 0.72], [0.8, 0.72]], 8);
+    await sleep(1500);
+    const seen = await pixel(B, 0.74, 0.72);
+    check('A\'s line drawn zoomed in lands in the same place for B', whiteBefore && whiteBefore[0] > 240 && seen && seen[0] < 80, JSON.stringify([whiteBefore, seen]));
+    await A.page.keyboard.press('Digit0');
+    await sleep(500);
+    check('zoom back to 100%: the map goes', !(await mapBox()));
+
     // both press Done: Gartic's own album, the party drawing in it once
     for (const p of [A, B]) await press(p, '.draw .bottom .content-button button');
     await game.waitFor((e) => e.kind === 'album-wait', 15000);
