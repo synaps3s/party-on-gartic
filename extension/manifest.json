@@ -3,7 +3,7 @@
   "minimum_chrome_version": "116",
   "name": "Party on Gartic",
   "description": "Latecomers for Gartic Phone: a link that lets people who arrive late still play your Masterpiece. And an optional Party mode.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "permissions": [
     "storage"
   ],

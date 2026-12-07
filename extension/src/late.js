@@ -24,8 +24,8 @@
   const MASTERPIECE = 20;
   const WAIT_MS = 10000;     // after the first latecomer comes in, for the others coming with them
   const NEXT_MS = 4000;      // a book of the bot's album stays this long once shown
-  const BOOK_MS = 6500;      // a latecomer's book in the host's album
   const MOST_ROOMS = 20;     // per game
+  const LATE_IDS = 100000;   // their ids in the host's list of players (album.js leaves them out)
   const KEY = 'partyOnGartic.late';
 
   const T = {
@@ -40,8 +40,7 @@
     rooms: (r, n) => (r === 1 ? '1 room' : r + ' rooms') + ', ' + (n === 1 ? '1 latecomer' : n + ' latecomers'),
     closing: (n) => (n === 1 ? '1 latecomer' : n + ' latecomers') + ' finishing their drawing',
     collecting: 'Getting the latecomers\' drawings...',
-    waiting: 'The latecomers\' drawings come at the end of the album',
-    added: (n) => (n === 1 ? '1 drawing' : n + ' drawings') + ' of latecomers at the end of the album',
+    added: (n) => (n === 1 ? '1 latecomer' : n + ' latecomers') + ' in the album, after your players',
     none: 'No latecomers this game',
     elsewhere: 'Your link is on your Masterpiece in another Gartic tab',
     here: 'Use it here',
@@ -189,6 +188,7 @@
     ws.onerror = () => {};
 
     Object.assign(b, {
+      crowd: () => players().filter((u) => u.id !== b.me),
       people: () => players().filter((u) => u.id !== b.me).length,
       start: () => emit(2, 5),
       done: (v) => emit(2, 15, !!v),
@@ -199,7 +199,7 @@
 
   // ----- the host's game -----
 
-  const L = { phase: 'idle', rooms: [], ready: null, made: 0, books: null, ended: false, injecting: false, added: -1, target: undefined, creating: false };
+  const L = { phase: 'idle', rooms: [], ready: null, made: 0, target: undefined, creating: false };
 
   const data = () => G.store() && G.store().data;
   const isHost = () => !!(S.me && S.me.host);
@@ -296,10 +296,9 @@
       if (n >= 12) startRoom(room);
     } else if (what === 'finished') {
       room.collected = true;
-      inject();
     } else if (what === 'closed') {
       if (L.ready === room) { L.ready = null; if (L.phase === 'game') setTimeout(openRoom, 5000); }
-      if (!room.collected) { room.collected = true; inject(); }
+      room.collected = true;
       tellServer();
     }
     redraw();
@@ -307,8 +306,8 @@
 
   function reset(phase) {
     for (const r of L.rooms) { clearTimeout(r.timer); r.bot.close(); }
-    if (at !== -1 || shown.length) leave();
-    Object.assign(L, { phase, rooms: [], ready: null, made: 0, books: null, ended: false, injecting: false, added: -1 });
+    leave();
+    Object.assign(L, { phase, rooms: [], ready: null, made: 0 });
     tellServer();
     redraw();
   }
@@ -336,131 +335,188 @@
     tellServer();
     redraw();
   });
-  P.on('album', () => { if (L.phase === 'game' || L.phase === 'closing') { L.phase = 'album'; tellServer(); redraw(); } });
   P.on('lobby', () => { if (L.phase !== 'idle') reset('idle'); });
 
-  // ----- the latecomers' books at the end of the host's album -----
+  // ----- the latecomers in the host's album -----
+  // From the album's start they're in Gartic's list of players, after the room's own, as people
+  // coming in without Gartic's sound (42[2,2,user,true]; 42[2,3,{userLeft},true] takes them out).
+  // Gartic highlights the player whose number is the book's, so after the room's last book it
+  // offers Next, theirs come as the next books, and the last one's ends the album. Gartic's server
+  // is done with its album by then: their books are played from here, at the pace of Gartic's
+  // automatic album (recorded), or with the host's own Show and Next in an album by hand.
 
-  const players = () => { const d = data(); return d && Array.isArray(d.users) ? d.users.filter((u) => !u.viewer).length : 0; };
-  P.on('delivered', (d) => {
-    if (L.phase !== 'album' || d !== '42[2,9,{}]') return;
-    const s = data();
-    if (!s || s.bookNum < players() - 1) return;
-    if (!L.ended) {
-      L.ended = true;
-      inject();
-      // a room whose album got stuck doesn't hold the others back
-      setTimeout(() => { for (const r of L.rooms) r.collected = true; inject(); }, 120000);
-    } else if (L.books && at === -1 && !L.injecting) {
-      // the host went back and came to the room's last book again
-      const books = L.books;
-      L.injecting = true;
-      setTimeout(() => { if (L.injecting && L.books === books && at === -1) { list(books); play(0); } }, 3000);
-    }
-  });
+  const DRAWING = 1;
+  const PACE = {
+    auto: { first: 1000, page: 1000, between: 3000, end: 4000, next: 3400 },
+    hand: { first: 300, page: 0, between: 300, end: 300 },
+    again: { first: 200, page: 200, between: 200, end: 300 },
+  };
+  const STUCK_MS = 120000; // a room whose album got stuck: its books show empty after this
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const give = (m) => P.socket.give('42' + JSON.stringify(m));
   const listed = () => { const d = data(); return d && Array.isArray(d.users) ? d.users.filter((u) => !u.viewer) : []; };
+  const automatic = () => { const d = data(); return !d || (d.bookAutomatic !== false && d.bookAutomatic !== 0); };
+  // other ids than the room's players: Gartic finds people by id
+  const who = (ri, u) => (u ? { ...u, id: LATE_IDS + ri * 100 + (u.id || 0), owner: false, viewer: false } : u);
 
-  // the latecomers in Gartic's list of players, after the room's own: Gartic highlights the player
-  // whose number is the book's, and the last one's book ends the album (2: came in, 3: left;
-  // true: without Gartic's sound)
-  let shown = [];
-  function list(books) {
-    for (const b of books) {
-      if (shown.includes(b.author.id)) continue;
-      shown.push(b.author.id);
-      give([2, 2, b.author, true]);
+  let crowd = []; // this album's latecomers, in the list's order: { ri, id in their room, user }
+  let shown = []; // their ids in Gartic's list
+  let listedAt = 0;
+  const roomCount = () => listed().filter((u) => !shown.includes(u.id)).length;
+
+  function gather() {
+    crowd = [];
+    L.rooms.forEach((r, ri) => {
+      if (!r.started) return;
+      for (const u of r.bot.crowd()) crowd.push({ ri, id: u.id, user: who(ri, u) });
+    });
+  }
+  // and again if Gartic's list lost them; Gartic takes them in on its next render
+  function list() {
+    if (Date.now() - listedAt < 2000) return;
+    const have = new Set(listed().map((u) => u.id));
+    let gave = false;
+    for (const c of crowd) {
+      if (have.has(c.user.id)) continue;
+      if (!shown.includes(c.user.id)) shown.push(c.user.id);
+      give([2, 2, c.user, true]);
+      gave = true;
     }
+    if (gave) listedAt = Date.now();
   }
   function unlist() {
     for (const id of shown) give([2, 3, { userLeft: id }, true]);
     shown = [];
+    listedAt = 0;
   }
 
-  // what's on screen: -1 Gartic's server's book, -2 the room's last book again (shown from here,
-  // so its next goes to the latecomers), k the latecomers' book k; a new play() stops the one before
-  let at = -1, playing = 0;
-  let real = []; // the server's book on screen, as it came
-  async function play(k) {
+  // a latecomer's pages as their room's album gave them to the bot; null while it's still going
+  function pages(c) {
+    const r = L.rooms[c.ri];
+    if (!r) return [];
+    const b = r.bot.books.find((x) => x.author && x.author.id === c.id);
+    if (b && b.ended) return b.items.filter((x) => x.type && !x.load).map((x) => ({ ...x, user: who(c.ri, x.user) }));
+    return r.collected || r.bot.closed ? [] : null;
+  }
+
+  // what's on screen: -1 a book of Gartic's server, -2 the room's last book again (shown from here,
+  // so its Next goes to the latecomers), k latecomer k's book; a new play() stops the one before
+  let at = -1, playing = 0, poke = null, asked = false, started = false, autoTimer = 0;
+  const seen = new Set(); // their books shown to the end once: shown whole when the host comes back
+  let real = [], serverBook = -1, serverEnded = false; // the server's book on screen, as it came
+
+  async function play(k, how) {
     const me = ++playing;
-    const live = () => L.injecting && playing === me;
-    const b = L.books[k];
-    L.injecting = true;
+    const live = () => playing === me && L.phase === 'album';
+    const pace = PACE[how];
+    const c = crowd[k];
+    clearTimeout(autoTimer);
+    started = true;
     at = k;
-    // Gartic's list may not have them yet: it takes them in on its next render
-    const num = listed().filter((u) => !shown.includes(u.id)).length + shown.indexOf(b.author.id);
-    give([2, 12, { bookNum: num, bookAuthor: b.author, timeline: [], theme: null }]);
-    for (const it of b.items) {
-      const { data, ...ph } = it;
-      await wait(600);
+    poke = null;
+    asked = false;
+    const pos = listed().findIndex((u) => u.id === c.user.id);
+    give([2, 12, { bookNum: pos >= 0 ? pos : roomCount() + k, bookAuthor: c.user, timeline: [], theme: null }]);
+    const placeholder = (it) => give([2, 9, { id: it.id, user: it.user, type: it.type, active: true, block: false, load: true }, null]);
+    await wait(pace.first);
+    if (!live()) return;
+    placeholder({ id: 0, user: c.user, type: DRAWING });
+    const since = Date.now();
+    let items;
+    while (!(items = pages(c))) {
+      if (Date.now() - since > STUCK_MS) { L.rooms[c.ri].collected = true; continue; }
+      await wait(400);
       if (!live()) return;
-      give([2, 9, { ...ph, load: true }, null]);
-      await wait(700);
-      if (!live()) return;
-      give([2, 9, it, null]);
     }
-    await wait(BOOK_MS);
+    // drew nothing: a blank page, as Gartic shows it
+    if (!items.length) items = [{ id: 0, user: c.user, type: DRAWING, data: [], active: true, block: false }];
+    for (let i = 0; i < items.length; i++) {
+      if (i) { await wait(pace.between); if (!live()) return; placeholder(items[i]); }
+      if (how !== 'hand') await wait(pace.page);
+      else if (asked) asked = false;
+      else await new Promise((r) => { poke = r; });
+      if (!live()) return;
+      give([2, 9, items[i], null]);
+    }
+    await wait(pace.end);
     if (!live()) return;
     give([2, 9, {}]);
-    await wait(1500);
-    if (!live()) return;
-    if (k + 1 < L.books.length) play(k + 1);
-    else { L.injecting = false; redraw(); }
-  }
-  function leave() {
-    playing++;
-    at = -1;
-    L.injecting = false;
-    unlist();
+    seen.add(k);
+    redraw();
+    if (how === 'auto' && k + 1 < crowd.length) {
+      await wait(PACE.auto.next);
+      if (live()) play(k + 1, 'auto');
+    }
   }
   function back() {
     playing++;
+    clearTimeout(autoTimer);
     at = -2;
-    L.injecting = false;
+    poke = null;
     for (const d of real) P.socket.give(d);
     redraw();
   }
-
-  async function inject() {
-    redraw();
-    if (!L.ended || L.injecting || L.added >= 0 || !L.rooms.length) return;
-    if (L.rooms.some((r) => r.started && !r.collected)) return;
-    const books = [];
-    L.rooms.forEach((r, ri) => r.bot.books.forEach((b) => {
-      if (!b.items.some((x) => x.type && x.data)) return;
-      // other ids than the room's players: Gartic finds people by id
-      const who = (u) => (u ? { ...u, id: 100000 + ri * 100 + (u.id || 0), owner: false, viewer: false } : u);
-      books.push({ author: who(b.author), items: b.items.filter((x) => x.type).map((x) => ({ ...x, user: who(x.user) })) });
-    }));
-    L.added = books.length;
-    if (!books.length) { redraw(); return; }
-    L.books = books;
-    L.injecting = true;
-    await wait(3000); // the last real book stays on a little
-    if (!L.injecting || L.books !== books) return;
-    list(books);
-    play(0);
+  function leave() {
+    playing++;
+    clearTimeout(autoTimer);
+    at = -1;
+    poke = null;
+    asked = false;
+    started = false;
+    real = [];
+    serverBook = -1;
+    serverEnded = false;
+    seen.clear();
+    if (shown.length) unlist();
+    crowd = [];
   }
 
-  // Gartic's buttons past the room's album: next and previous go through the latecomers' books
-  // here, and from the first one back to the room's last book; Gartic's server, done with its
-  // album, hears only the previous from there
+  P.on('album', () => {
+    if (L.phase !== 'game' && L.phase !== 'closing') return;
+    L.phase = 'album';
+    gather();
+    setTimeout(() => { if (L.phase === 'album') list(); }, 1000);
+    tellServer();
+    redraw();
+  });
+
+  P.on('delivered', (d) => {
+    if (L.phase !== 'album') return;
+    if (d.startsWith('42[2,12,')) {
+      real = [d];
+      serverEnded = false;
+      try { serverBook = JSON.parse(d.slice(2))[2].bookNum; } catch (_) {}
+      if (at !== -1) { playing++; at = -1; poke = null; }
+      clearTimeout(autoTimer);
+      list();
+    } else if (d.startsWith('42[2,9,')) {
+      real.push(d);
+      if (d !== '42[2,9,{}]') return;
+      serverEnded = true;
+      // an automatic album goes on to them by itself, the first time
+      if (!started && crowd.length && automatic() && serverBook >= roomCount() - 1) {
+        autoTimer = setTimeout(() => { if (at === -1 && serverEnded && !started && L.phase === 'album') play(0, 'auto'); }, PACE.auto.next);
+      }
+    }
+  });
+
+  // Gartic's buttons on their books, and its Next at the end of the room's last book; Gartic's
+  // server, done with its album, hears only the Previous from the room's last book on
   P.socket.hold((d) => {
-    if (at === -1 || !L.books) return false;
+    if (L.phase !== 'album' || !crowd.length) return false;
     let m;
     try { m = JSON.parse(d.slice(2)); } catch (_) { return false; }
     const ev = m[1];
-    if (at === -2) { if (ev === 16) { play(0); return true; } return false; }
-    if (ev === 16) { if (at + 1 < L.books.length) play(at + 1); return true; }
-    if (ev === 17) { if (at > 0) play(at - 1); else back(); return true; }
-    return ev === 9;
-  });
-  P.on('delivered', (d) => {
-    if (d.startsWith('42[2,12,')) {
-      real = [d];
-      if (at !== -1 || L.injecting) leave(); // a book of the server's again
-    } else if (d.startsWith('42[2,9,')) real.push(d);
+    const how = (k) => (seen.has(k) ? 'again' : automatic() ? 'auto' : 'hand');
+    if (at === -1) {
+      if (ev === 16 && serverEnded && m[2] >= roomCount() - 1) { play(0, how(0)); return true; }
+      return false;
+    }
+    if (at === -2) { if (ev === 16) { play(0, how(0)); return true; } return false; }
+    if (ev === 16) { if (at + 1 < crowd.length) play(at + 1, how(at + 1)); return true; }
+    if (ev === 17) { if (at > 0) play(at - 1, 'again'); else back(); return true; }
+    if (ev === 9) { if (poke) { const p = poke; poke = null; p(); } else asked = true; return true; }
+    return false;
   });
 
   // ----- the host's box -----
@@ -475,9 +531,8 @@
       return L.ready && L.ready.bot.code ? T.ready : T.opening;
     }
     if (L.phase === 'closing') return people() ? T.closing(people()) : T.none;
-    if (L.added > 0) return T.added(L.added);
-    if (L.added === 0 || !L.rooms.some((r) => r.started)) return T.none;
-    return L.rooms.every((r) => !r.started || r.collected) ? T.waiting : T.collecting;
+    if (!crowd.length) return T.none;
+    return crowd.every((c) => pages(c)) ? T.added(crowd.length) : T.collecting;
   }
   function redraw() { shownKey = ''; }
   function draw() {

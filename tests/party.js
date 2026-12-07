@@ -161,14 +161,14 @@ const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
         const zoe = { id: 2, nick: 'Zoe', avatar: 11, owner: false, viewer: false, points: 0, change: 0, alert: false };
         const data = [[1, 1, ['#000000', 10, 10], 400, 300, 200, 0, 0, 200, -200, 0, 0, -200]];
         const book = { num: 1, author: zoe, ended: true, items: [{ id: 0, user: zoe, type: 1, data, active: true, block: false }] };
-        L.rooms.push({ started: true, collected: true, timer: 0, turn: true, doneAtTurn: false, bot: { closed: false, finished: false, code: '0ZOE0001', books: [book], people: () => 1, close() { this.closed = true; }, done() {}, start() {} } });
+        L.rooms.push({ started: true, collected: true, timer: 0, turn: true, doneAtTurn: false, bot: { closed: false, finished: false, code: '0ZOE0001', books: [book], crowd: () => [zoe], people: () => 1, close() { this.closed = true; }, done() {}, start() {} } });
       });
       for (const p of [A, B]) await stroke(p, [[0.3, 0.3], [0.6, 0.6]]);
       await sleep(1200);
       for (const p of [A, B]) await press(p, '.draw .bottom .content-button button');
       await game.waitFor((e) => e.kind === 'album-wait', 15000);
       await sleep(1500);
-      await party(A, () => PartyOnGartic.gartic.store().emit(23, { exhibition: 1, narration: 0, orientation: 1 }));
+      await A.page.evaluate((hand) => PartyOnGartic.gartic.store().emit(23, { exhibition: hand ? 0 : 1, narration: 0, orientation: 1 }), BY_HAND);
       const book = () => {
         const d = PartyOnGartic.gartic.store().data;
         const users = d.users.filter((u) => !u.viewer);
@@ -176,10 +176,41 @@ const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
         return { author: d.bookAuthor && d.bookAuthor.nick, num: d.bookNum, users: users.map((u) => u.nick), highlighted: users[d.bookNum] && users[d.bookNum].nick, pages: (d.timeline || []).filter((x) => x.data).length, buttons };
       };
       const button = (re) => A.page.evaluate((src) => { const b = [...document.querySelectorAll('.book button')].find((x) => new RegExp(src, 'i').test(x.textContent)); if (b) b.click(); return !!b; }, re);
+      const show = () => party(A, () => { const s = PartyOnGartic.gartic.store(); s.emit(9, s.data.timeline.length - 1); });
+      await game.waitFor((e) => e.kind === 'book' && e.book === 0, 15000);
+      await sleep(1500);
+      let r = await party(A, book);
+      check('Zoe in the players\' list from the album\'s start, after the room\'s players', r.users.length === 3 && r.users[2] === 'Zoe' && r.num === 0 && r.highlighted === r.author && r.author !== 'Zoe', JSON.stringify(r));
+      await A.page.screenshot({ path: path.join(OUT, 'latecomer-listed-first-book.png') });
+      if (BY_HAND) {
+        await show();
+        await game.waitFor((e) => e.kind === 'book-end' && e.book === 0, 15000);
+        await sleep(800);
+        await party(A, () => PartyOnGartic.gartic.store().emit(16, 0));
+        await game.waitFor((e) => e.kind === 'book' && e.book === 1, 15000);
+        await sleep(800);
+        await show();
+        await game.waitFor((e) => e.kind === 'book-end' && e.book === 1, 15000);
+        await sleep(1000);
+        r = await party(A, book);
+        check('by hand: "next" after the room\'s last book, for Zoe', r.num === 1 && r.buttons.some((t) => /next/i.test(t)), JSON.stringify(r));
+        await button('next');
+        await A.page.waitForFunction(() => { const d = PartyOnGartic.gartic.store().data; return d.bookAuthor && d.bookAuthor.nick === 'Zoe'; }, null, { timeout: 10000 });
+        await sleep(1500);
+        r = await party(A, book);
+        check('by hand: Zoe\'s page waits for the host\'s show', r.author === 'Zoe' && r.highlighted === 'Zoe' && r.pages === 0, JSON.stringify(r));
+        await show();
+      } else {
+        await game.waitFor((e) => e.kind === 'album-end', 60000);
+        const t = Date.now();
+        await A.page.waitForFunction(() => { const d = PartyOnGartic.gartic.store().data; return d.bookAuthor && d.bookAuthor.nick === 'Zoe'; }, null, { timeout: 15000 });
+        const gap = Date.now() - t;
+        check('automatic: Zoe\'s book follows the room\'s last one as Gartic\'s next would', gap > 2500 && gap < 6000, gap + ' ms');
+      }
       await A.page.waitForFunction(() => { const d = PartyOnGartic.gartic.store().data; return d.bookAuthor && d.bookAuthor.nick === 'Zoe' && (d.timeline || []).some((x) => x.data); }, null, { timeout: 60000 });
       await sleep(1000);
-      let r = await party(A, book);
-      check('Zoe in the players\' list, highlighted on her book', r.users.length === 3 && r.users[2] === 'Zoe' && r.highlighted === 'Zoe', JSON.stringify(r));
+      r = await party(A, book);
+      check('Zoe highlighted on her book', r.users.length === 3 && r.users[2] === 'Zoe' && r.highlighted === 'Zoe' && r.pages === 1, JSON.stringify(r));
       await A.page.waitForFunction(() => [...document.querySelectorAll('.book button')].some((b) => /back|previous/i.test(b.textContent)), null, { timeout: 15000 }).catch(() => {});
       r = await party(A, book);
       check('her book ends the album', !r.buttons.some((t) => /next/i.test(t)), JSON.stringify(r.buttons));

@@ -6,7 +6,7 @@
 
   const P = window.PartyOnGartic = {
     name: 'Party on Gartic',
-    version: '0.6.0',
+    version: '0.6.1',
     on(event, fn) { (listeners[event] = listeners[event] || []).push(fn); },
     emit(event, data) {
       for (const fn of listeners[event] || []) {

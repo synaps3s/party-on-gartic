@@ -16,7 +16,8 @@
   const EV = { show: 9, next: 16 };
 
   const inParty = (u) => !!u && u.id != null && S.members.some((m) => m.a === 'g' + u.id && !m.solo) && !S.blocked.includes('g' + u.id);
-  const players = () => { const d = G.store() && G.store().data; return d && Array.isArray(d.users) ? d.users.filter((u) => !u.viewer) : null; };
+  // latecomers in the host's list (late.js, ids from 100000) aren't in the party's album
+  const players = () => { const d = G.store() && G.store().data; return d && Array.isArray(d.users) ? d.users.filter((u) => !u.viewer && !(u.id >= 100000)) : null; };
 
   let main = null;  // the book with the party drawing: { num, author, timeline as Gartic has it, shownAs, ended, next }
   let last = false; // only party books after it: it shows as the last book

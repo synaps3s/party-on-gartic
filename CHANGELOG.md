@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-07)
+
+- The latecomers are in Gartic's list of players from the album's start, after the room's players, instead of coming in at its end. Their books follow the room's last one the way Gartic goes on: by themselves in an automatic album, 3.4 s after the last book as Gartic's next one would come, and with the host's own Next and Show in an album by hand. Books already shown come back whole
+- A latecomer who drew nothing gets a blank page, as in Gartic, instead of no book
+
 ## 0.6.0 (2026-12-06)
 
 - Latecomers and Party mode are apart. Party mode is off unless turned on in the popup: off, there's no Party tile and no shared drawing, and Latecomers works the same
