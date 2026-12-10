@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const BENCH = process.env.GARTIC_BENCH || path.join(__dirname, '..', '..', 'banco-gartic');
+const BENCH = process.env.GARTIC_BENCH || path.join(__dirname, '..', '..', 'strumenti', 'banco-gartic');
 const { chromium } = require(path.join(BENCH, 'node_modules', 'playwright-core'));
 
 const EXTENSION = path.join(__dirname, '..', 'extension');

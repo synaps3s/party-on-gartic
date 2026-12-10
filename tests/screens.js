@@ -8,7 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const BENCH = process.env.GARTIC_BENCH || path.join(__dirname, '..', '..', 'banco-gartic');
+const BENCH = process.env.GARTIC_BENCH || path.join(__dirname, '..', '..', 'strumenti', 'banco-gartic');
 const OUT = path.join(__dirname, 'output', 'store');
 fs.mkdirSync(OUT, { recursive: true });
 const { chromium } = require(path.join(BENCH, 'node_modules', 'playwright-core'));

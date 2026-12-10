@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "name": "Party on Gartic",
-  "description": "Latecomers for Gartic Phone: a link that lets people who arrive late still play your Masterpiece. And an optional Party mode.",
-  "version": "0.6.1",
+  "description": "Gartic Phone: latecomers still play your Masterpiece, moderators see hidden lines and bot pictures get blocked. And a Party mode.",
+  "version": "0.7.0",
   "permissions": [
     "storage"
   ],
@@ -55,6 +55,7 @@
         "src/minimap.js",
         "src/album.js",
         "src/late.js",
+        "src/moderator.js",
         "src/start.js"
       ]
     }

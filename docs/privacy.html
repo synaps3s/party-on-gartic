@@ -32,6 +32,7 @@
   <nav class="navlinks" aria-label="Sections">
     <a href="./#latecomers">Latecomers</a>
     <a href="./#party">Party mode</a>
+    <a href="./#moderation">Moderation</a>
     <a href="https://github.com/synaps3s/party-on-gartic">GitHub <svg class="i"><use href="#i-out"/></svg></a>
     <a class="navget" href="./#get">Get it</a>
   </nav>
@@ -39,8 +40,8 @@
 
 <main class="doc">
   <h1>Privacy</h1>
-  <p class="date">Party on Gartic, the Chrome extension for Gartic Phone. Last updated 6 December 2026.</p>
-  <p class="short">No account, no analytics, no ads. Nothing is sold or shared. What the extension sends goes only to Gartic Phone and to its own small server, and only for the two things it does.</p>
+  <p class="date">Party on Gartic, the Chrome extension for Gartic Phone. Last updated 10 December 2026.</p>
+  <p class="short">No account, no analytics, no ads. Nothing is sold or shared. What the extension sends goes only to Gartic Phone and to its own small server, and only for what it does.</p>
 
   <h2>Where it runs</h2>
   <p>Only on garticphone.com and its subdomains. The only permission it asks Chrome for is storage, for the server's address and the Party mode switch, kept in your browser.</p>
@@ -52,7 +53,11 @@
     <li>It tells the server the link's id and secret, the code of the Gartic room the link should send people to, and the language. The server keeps the id, a hash of the secret, the language and when the link was last used. The room code stays only in its memory, while the link needs it.</li>
     <li>Whoever opens the link is sent on to that room. Nothing is kept about them.</li>
     <li>The host's extension connects to Gartic Phone's game servers the way Gartic's own page does, to run rooms for latecomers under the host's nickname and avatar, and brings their drawings back to the host's album. This goes only between the host's browser and Gartic Phone.</li>
+    <li>In a room for Twitch or Discord accounts, the extension reads the host's Gartic login from Gartic Phone's own site, the one Gartic's page sends when it makes a room, and sends it only to Gartic Phone's game server, so the latecomers' room is for the same accounts. It never goes to the extension's server and isn't kept.</li>
   </ul>
+
+  <h2>Moderation</h2>
+  <p>On Gartic Phone's moderator page, the extension reads the turn's drawings in your browser, to mark the lines a drawing covered up and to block pictures sent by a bot with Gartic's own buttons. Nothing about them leaves your browser, and nothing is kept.</p>
 
   <h2>Party mode</h2>
   <p>Off unless you turn it on in the extension's popup.</p>
@@ -62,7 +67,7 @@
   </ul>
 
   <h2>The connection</h2>
-  <p>The extension connects to the server only when one of the two needs it. The server is reached through Cloudflare, which sees your IP address as with any website. The server's logs have times, room numbers, link ids and the name of the browser. No names, no room codes, no drawings, and your IP address isn't kept.</p>
+  <p>The extension connects to the server only when Latecomers or Party mode needs it. The server is reached through Cloudflare, which sees your IP address as with any website. The server's logs have times, room numbers, link ids and the name of the browser. No names, no room codes, no drawings, and your IP address isn't kept.</p>
 
   <h2>This website</h2>
   <p>It's hosted on GitHub Pages, with no cookies, no analytics and nothing loaded from other sites. The drawings you make on it stay in your browser.</p>

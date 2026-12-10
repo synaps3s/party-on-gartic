@@ -3,6 +3,8 @@
 // bucket on the shared drawing, the album. Run: node tests/party.js
 // PARTY_MODE=off: a host and a player with Party mode off in the popup: no tile, no room on the
 // server, the Latecomers box and link on Masterpiece only, a latecomer's book in the album.
+// ROOM_CODE=1BANC001: the bench's room is for Twitch accounts, so the latecomers' room must be too;
+// LATE_REPLY=0 with it: Gartic makes an open room for the bot (its login ran out), which is closed.
 // It needs the Gartic bench (a recorded Gartic client and a fake Gartic server), which is not in
 // this repo: GARTIC_BENCH points to it.
 
@@ -10,7 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-const BENCH = process.env.GARTIC_BENCH || path.join(__dirname, '..', '..', 'banco-gartic');
+const BENCH = process.env.GARTIC_BENCH || path.join(__dirname, '..', '..', 'strumenti', 'banco-gartic');
 const OUT = path.join(__dirname, 'output');
 fs.mkdirSync(OUT, { recursive: true });
 const { chromium } = require(path.join(BENCH, 'node_modules', 'playwright-core'));
@@ -103,7 +105,7 @@ const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
   // ALBUM=hand-party: the host goes through the album, everyone in the party
   const BY_HAND = /^hand/.test(process.env.ALBUM || '');
   const WITH_BOT = process.env.ALBUM === 'hand';
-  const game = new FakeGartic({ modes: recording.modes(), bots: WITH_BOT ? 1 : 0, botsAfter: 2, screens: [5], turnMs: 120000 });
+  const game = new FakeGartic({ modes: recording.modes(), bots: WITH_BOT ? 1 : 0, botsAfter: 2, screens: [5], turnMs: 120000, code: process.env.ROOM_CODE });
   const web = await startWeb({ recording, game });
   const players = [];
   try {
@@ -148,18 +150,45 @@ const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
       check('another Gartic tab, not in a Masterpiece, leaves the link alone', (await linkTo()).endsWith('/' + room));
       await second.close();
 
-      // a game with a latecomer: the bench's Gartic has one room, so the bot's room is put where
-      // the bot would have opened it, with Zoe's book in it (a real bot would join this room)
-      await A.ctx.route((u) => u.pathname.startsWith('/api/server'), (r) => r.abort('blockedbyclient').catch(() => {}));
+      // the bot's room: Gartic's /api/server and a game server for it are played here, and its
+      // login, if the room is for accounts, comes from Gartic's session
+      const kind = /^[12]/.test(room) ? room[0] : '0';
+      const lateCode = (process.env.LATE_REPLY || kind) + 'LATE001';
+      const joins = [];
+      let sessions = 0;
+      await A.ctx.route((u) => u.pathname.startsWith('/api/server'), (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'https://s99.garticphone.com' }));
+      await A.ctx.route((u) => u.pathname === '/api/auth/session', (r) => { sessions++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'TEST-LOGIN' }) }); });
+      await A.ctx.routeWebSocket(/s99\.garticphone\.com\/socket\.io/, (ws) => {
+        ws.send('0{"sid":"late","upgrades":[],"pingInterval":25000,"pingTimeout":20000}');
+        ws.onMessage((m) => {
+          if (m === '40') ws.send('40{"sid":"late2"}');
+          else if (String(m).startsWith('42[1,')) {
+            joins.push(JSON.parse(String(m).slice(2)));
+            ws.send('42' + JSON.stringify([1, { user: { id: 1, nick: 'Host', owner: true, viewer: false }, users: [{ id: 1, nick: 'Host', owner: true, viewer: false }], code: lateCode }]));
+          }
+        });
+      });
       await A.page.click('.lobby button:has-text("START")');
       const yes = A.page.locator('button:has-text("YES") >> visible=true').first();
       try { await yes.waitFor({ state: 'visible', timeout: 3000 }); await sleep(300); await yes.click(); } catch (_) {}
       await A.page.waitForSelector('.draw .core .drawingContainer canvas', { timeout: 15000 });
-      await sleep(1500);
+      await sleep(3000);
+      const login = joins[0] && joins[0][7];
+      if (kind === '0') check('an open room: the bot comes in with no login, and Gartic\'s session isn\'t read', joins.length === 1 && login === null && sessions === 0, JSON.stringify({ joins: joins.length, login, sessions }));
+      else check('a room for accounts: the bot comes in with the host\'s login, to Gartic\'s server', joins.length === 1 && login === 'TEST-LOGIN', JSON.stringify({ joins: joins.length, login }));
+      if (lateCode[0] === kind) check('the link takes latecomers to the bot\'s room', (await linkTo()).endsWith('/' + lateCode), await linkTo());
+      else {
+        const said = await party(A, () => document.querySelector('party-on-gartic').shadowRoot.querySelector('.late').textContent);
+        check('Gartic made an open room for it: closed, the link goes nowhere, the host is told', !(await linkTo()) && /sign in again/i.test(said) && joins.length === 1, said);
+      }
+
+      // a latecomer: the bench's Gartic has one room, so the bot's room is put where the bot would
+      // have opened it, with Zoe's book in it. She covered something up with a white box.
       await party(A, () => {
         const L = PartyOnGartic.late.state();
         const zoe = { id: 2, nick: 'Zoe', avatar: 11, owner: false, viewer: false, points: 0, change: 0, alert: false };
-        const data = [[1, 1, ['#000000', 10, 10], 400, 300, 200, 0, 0, 200, -200, 0, 0, -200]];
+        const data = [[1, 1, ['#000000', 10, 10], 400, 300, 200, 0, 0, 200, -200, 0, 0, -200],
+          [1, 2, ['#000000', 24, 10], 900, 550, 100, 0, 100, 0], [6, 3, ['#ffffff', 1, 10], 870, 510, 1140, 600]];
         const book = { num: 1, author: zoe, ended: true, items: [{ id: 0, user: zoe, type: 1, data, active: true, block: false }] };
         L.rooms.push({ started: true, collected: true, timer: 0, turn: true, doneAtTurn: false, bot: { closed: false, finished: false, code: '0ZOE0001', books: [book], crowd: () => [zoe], people: () => 1, close() { this.closed = true; }, done() {}, start() {} } });
       });
@@ -211,6 +240,8 @@ const pixel = (p, fx, fy) => p.page.evaluate(([fx, fy]) => {
       await sleep(1000);
       r = await party(A, book);
       check('Zoe highlighted on her book', r.users.length === 3 && r.users[2] === 'Zoe' && r.highlighted === 'Zoe' && r.pages === 1, JSON.stringify(r));
+      const ids = await party(A, () => PartyOnGartic.gartic.store().data.timeline.find((x) => x.data).data.map((p) => p[1]));
+      check('what she covered up isn\'t in her page: no moderator saw it', JSON.stringify(ids) === '[1,3]', JSON.stringify(ids));
       await A.page.waitForFunction(() => [...document.querySelectorAll('.book button')].some((b) => /back|previous/i.test(b.textContent)), null, { timeout: 15000 }).catch(() => {});
       r = await party(A, book);
       check('her book ends the album', !r.buttons.some((t) => /next/i.test(t)), JSON.stringify(r.buttons));

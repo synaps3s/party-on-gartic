@@ -27,6 +27,7 @@
   <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="3.5" fill="#fff" stroke="#22184d" stroke-width="2"/><path d="M12 8V4.5" stroke="#22184d" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="4" r="1.6" fill="#22184d"/><circle cx="9.3" cy="13.3" r="1.5" fill="#22184d"/><circle cx="14.7" cy="13.3" r="1.5" fill="#22184d"/></symbol>
   <symbol id="i-late" viewBox="0 0 24 24"><path d="M4.6 9.2A8 8 0 1 1 4 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.2 5.2 4.6 9.2 8.6 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-party" viewBox="0 0 24 24"><path d="M3.5 3.5 10 18l1.8-6.2L18 10z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 13.5l7 2.2-2.8 1.1-1.1 2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.6c0 4.5 3.1 7.9 7.5 9.4 4.4-1.5 7.5-4.9 7.5-9.4V6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m8.6 12.2 2.4 2.4 4.4-4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-cursor" viewBox="0 0 20 20"><path d="M2.5 2.5 8 17l2-6 6-2z" fill="currentColor" stroke="#22184d" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 5 3 9l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 9H12a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-next" viewBox="0 0 20 20"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -39,6 +40,7 @@
   <nav class="navlinks" aria-label="Sections">
     <a href="#latecomers">Latecomers</a>
     <a href="#party">Party mode</a>
+    <a href="#moderation">Moderation</a>
     <a href="#questions">Questions</a>
     <a href="https://github.com/synaps3s/party-on-gartic">GitHub <svg class="i"><use href="#i-out"/></svg></a>
     <a class="navget" href="#get">Get it</a>
@@ -138,7 +140,7 @@
     <div class="wrap">
       <div class="apart-head">
         <h2>Two things, apart.</h2>
-        <p>Party on Gartic is for anyone who plays Gartic Phone. Latecomers and Party mode don't need each other: use one, the other, or both.</p>
+        <p>Party on Gartic is for anyone who plays Gartic Phone. Latecomers and Party mode don't need each other: use one, the other, or both. And for whoever moderates, <a href="#moderation">a hand against trolls</a>.</p>
       </div>
       <div class="compare" role="table" aria-label="Latecomers and Party mode compared">
         <div class="crow chead" role="row">
@@ -202,7 +204,7 @@
           <div><dt>The players in the room</dt><dd>A normal Masterpiece.</dd></div>
           <div><dt>A latecomer</dt><dd>A room of their own with the host's bot, the round ending with the host's, and their own album.</dd></div>
         </dl>
-        <p class="note">The link stays the same from game to game, and it follows your room only while it has a Masterpiece.</p>
+        <p class="note">The link stays the same from game to game, and it follows your room only while it has a Masterpiece. In a room for Twitch or Discord accounts, the latecomers' room is for the same accounts.</p>
       </div>
     </div>
   </section>
@@ -257,6 +259,24 @@
     </div>
   </section>
 
+  <section class="sec-mod" id="moderation">
+    <div class="wrap">
+      <div class="sechead">
+        <svg class="secicon"><use href="#i-shield"/></svg>
+        <h2>Moderation</h2>
+        <p>Gartic's moderator sees every drawing before the others, and what they block is blocked for everyone, with or without the extension. Party on Gartic shows the moderator what a drawing hides.</p>
+      </div>
+      <div class="who">
+        <dl>
+          <div><dt>Hidden lines</dt><dd>Something drawn, then rubbed out or covered with the bucket or a white box, doesn't show on the card, but the album replays it. Those lines show on the card in orange.</dd></div>
+          <div><dt>Bot pictures</dt><dd>A photo painted by a bot is blocked by itself, and Confirm is pressed before time runs out. A card the moderator lets through stays through.</dd></div>
+          <div><dt>Latecomers</dt><dd>Nobody moderates their room, so their pages go through the same checks before the host's album shows them.</dd></div>
+        </dl>
+        <p class="note">Only the moderator needs the extension, and it all happens in their browser. It doesn't tell what a drawing shows: one in plain sight still takes the moderator's eye.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="faq" id="questions">
     <div class="wrap faq-wrap">
       <div class="faq-side">
@@ -285,8 +305,12 @@
           <p>Ps On Gartic in its Gartic look works with both. Artist Tools and Gartic Big Canvas redraw Gartic's paper, so in Party mode whoever has them draws alone, and the box says why. Extensions that only change the look make no difference.</p>
         </details>
         <details>
+          <summary>Can it stop trolls?</summary>
+          <p>It helps whoever moderates. Turn on Gartic's moderation and open the moderator page with the extension: drawings with something covered up are marked in orange, and pictures sent by a bot are blocked by themselves. What's blocked shows as Gartic's block sign in everyone's album, with no replay.</p>
+        </details>
+        <details>
           <summary>What does it send, and where?</summary>
-          <p>Only what the two features need, to Gartic Phone and to the extension's own small server. No account, no analytics, no ads. The details are in the <a href="privacy.html">privacy policy</a>.</p>
+          <p>Only what Latecomers and Party mode need, to Gartic Phone and to the extension's own small server. No account, no analytics, no ads. The details are in the <a href="privacy.html">privacy policy</a>.</p>
         </details>
         <details>
           <summary>Which browsers?</summary>

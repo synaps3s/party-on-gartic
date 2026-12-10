@@ -241,6 +241,10 @@ a.cta:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
 .who dl > div + div { padding-left: 24px; border-left: 2px solid var(--lilac-2); }
 .who dt { font-weight: 750; font-stretch: 88%; font-size: 1.15rem; }
 .who dd { margin-top: 4px; color: #4a4170; }
+.sec-mod { background: #fff; padding: clamp(80px, 10vw, 130px) 0; border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); }
+.sec-mod .secicon { color: var(--orange); }
+.sec-mod .who { margin-top: 0; }
+.apart-head p a { font-weight: 700; text-underline-offset: 3px; }
 .note { margin-top: 28px; padding: 14px 18px; background: var(--lilac); border-radius: 12px; font-weight: 600; max-width: 70ch; }
 
 .sec-party { background: var(--violet); color: #fff; padding: clamp(80px, 10vw, 130px) 0; }

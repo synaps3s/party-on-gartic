@@ -4,10 +4,15 @@
 // a connection to Gartic's game server, like the one Gartic's page opens. The bot draws a line,
 // starts the game, presses Done when the host does, runs its room's album and brings the drawings
 // back, and they go at the end of the host's album. Nobody else needs the extension.
+// A room for Twitch or Discord accounts (its code starts with 1 or 2) gets latecomers' rooms of the
+// same kind: the bot comes in with the host's Gartic login, so the latecomers sign in too. The login
+// goes only to a Gartic server; a room that comes out of another kind is closed at once. No
+// moderator sees the latecomers' drawings: they go through the moderator's checks (moderator.js)
+// before the host's album shows them.
 // Gartic's side of it, seen live:
 //   GET /api/server?language=xx -> "https://sNN.garticphone.com" (a new room's server)
 //   wss://sNN.garticphone.com/socket.io/?EIO=4&transport=websocket: "0{..}" -> "40", "40{..}" ->
-//   42[1,uid,nick,avatar,lang,0,code or null,null,null] -> 42[1,{user,users,code,...}]; "2" -> "3"
+//   42[1,uid,nick,avatar,lang,0,code or null,login or null,null] -> 42[1,{user,users,code,...}]; "2" -> "3"
 //   one uid is one player: a second connection with it takes the first one's place (error 7)
 //   owner: 42[2,26,20] Masterpiece, 42[2,5] start; 42[2,2,user] someone came in
 //   42[2,11,{turnNum}] drawing; 42[2,7,{t,d,v}] a line; 42[2,15,true] Done
@@ -44,6 +49,7 @@
     none: 'No latecomers this game',
     elsewhere: 'Your link is on your Masterpiece in another Gartic tab',
     here: 'Use it here',
+    signin: 'Your Gartic login has run out: sign in again for a room for latecomers',
   };
 
   // ----- the host's link -----
@@ -104,7 +110,7 @@
     return { head, full: head.concat(pts) };
   }
 
-  function Bot(server, code, nick, avatar, lng, on) {
+  function Bot(server, code, nick, avatar, lng, login, on) {
     const b = { code: code || '', me: null, owner: false, users: new Map(), turn: 0, closed: false, books: [], book: null, finished: false };
     const ws = new (NativeSocket())(server.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/socket.io/?EIO=4&transport=websocket');
     const uid = crypto.randomUUID();
@@ -148,7 +154,7 @@
       if (typeof d !== 'string') return;
       if (d === '2') { ws.send('3'); return; }
       if (d.startsWith('0{')) { ws.send('40'); return; }
-      if (d.startsWith('40')) { emit(1, uid, nick, avatar, lng, 0, code || null, null, null); return; }
+      if (d.startsWith('40')) { emit(1, uid, nick, avatar, lng, 0, code || null, login || null, null); return; }
       if (!d.startsWith('42')) return;
       let m;
       try { m = JSON.parse(d.slice(2)); } catch (_) { return; }
@@ -199,7 +205,7 @@
 
   // ----- the host's game -----
 
-  const L = { phase: 'idle', rooms: [], ready: null, made: 0, target: undefined, creating: false };
+  const L = { phase: 'idle', rooms: [], ready: null, made: 0, target: undefined, creating: false, signin: false };
 
   const data = () => G.store() && G.store().data;
   const isHost = () => !!(S.me && S.me.host);
@@ -245,17 +251,32 @@
     if (P.net.send({ type: 'late', id: saved.id, secret: saved.secret, target: t, lang: lang() })) L.target = t;
   }
 
+  // 0 anyone, 1 Twitch accounts, 2 Discord accounts: the first character of the room's code
+  const kindOf = (code) => (/^[12]/.test(code || '') ? code[0] : '0');
+  // the login Gartic's own page sends when it makes a room, from its session on garticphone.com
+  async function login() {
+    try {
+      const s = await (await fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' })).json();
+      return s && typeof s.code === 'string' && s.code.length < 8192 ? s.code : null;
+    } catch (_) { return null; }
+  }
+
   async function openRoom() {
-    if (L.phase !== 'game' || L.creating || L.made >= MOST_ROOMS) return;
+    if (L.phase !== 'game' || L.creating || L.made >= MOST_ROOMS || L.signin) return;
     if (L.ready && !L.ready.started && !L.ready.bot.closed) return;
     L.creating = true;
     L.made++;
     try {
       const server = (await (await fetch('https://garticphone.com/api/server?language=' + lang())).text()).trim();
       if (!/^https:\/\/[a-z0-9.-]+\.garticphone\.com$/.test(server) || L.phase !== 'game') return;
+      const kind = kindOf(G.room());
+      const key = kind === '0' ? null : await login();
+      // never an open room in place of one for accounts
+      if (kind !== '0' && !key) { L.signin = true; return; }
+      if (L.phase !== 'game') return;
       const d = data();
-      const room = { started: false, timer: 0, collected: false, turn: false, doneAtTurn: false };
-      room.bot = Bot(server, null, (S.me && S.me.nick) || 'Host', (d && d.user && d.user.avatar) || 0, lang(), (what) => roomEvent(room, what));
+      const room = { kind, started: false, timer: 0, collected: false, turn: false, doneAtTurn: false };
+      room.bot = Bot(server, null, (S.me && S.me.nick) || 'Host', (d && d.user && d.user.avatar) || 0, lang(), key, (what) => roomEvent(room, what));
       L.rooms.push(room);
       L.ready = room;
     } catch (e) {
@@ -284,7 +305,13 @@
   }
 
   function roomEvent(room, what) {
-    if (what === 'open') tellServer();
+    if (what === 'open' && kindOf(room.bot.code) !== room.kind) {
+      // Gartic made another kind of room: the login has run out
+      P.warn('The latecomers\' room is not for the same accounts as the game: closed');
+      L.signin = true;
+      if (L.ready === room) L.ready = null;
+      room.bot.close();
+    } else if (what === 'open') tellServer();
     else if (what === 'turn') {
       room.turn = true;
       if (room.doneAtTurn || L.phase === 'closing') setTimeout(() => room.bot.done(true), 1000);
@@ -307,7 +334,7 @@
   function reset(phase) {
     for (const r of L.rooms) { clearTimeout(r.timer); r.bot.close(); }
     leave();
-    Object.assign(L, { phase, rooms: [], ready: null, made: 0 });
+    Object.assign(L, { phase, rooms: [], ready: null, made: 0, signin: false });
     tellServer();
     redraw();
   }
@@ -390,12 +417,25 @@
     listedAt = 0;
   }
 
-  // a latecomer's pages as their room's album gave them to the bot; null while it's still going
+  // a latecomer's pages as their room's album gave them to the bot, once through the moderator's
+  // checks; null while it's still going
+  const checked = new WeakMap(); // book -> its pages, checked
   function pages(c) {
     const r = L.rooms[c.ri];
     if (!r) return [];
     const b = r.bot.books.find((x) => x.author && x.author.id === c.id);
-    if (b && b.ended) return b.items.filter((x) => x.type && !x.load).map((x) => ({ ...x, user: who(c.ri, x.user) }));
+    if (b && b.ended) {
+      if (!checked.has(b)) {
+        const items = b.items.filter((x) => x.type && !x.load).map((x) => ({ ...x, user: who(c.ri, x.user) }));
+        checked.set(b, null);
+        // checks that failed let no drawing through
+        P.moderator.clean(items).then((x) => checked.set(b, x), (e) => {
+          P.warn('latecomers\' pages', e);
+          checked.set(b, items.map((x) => (x.type === DRAWING ? { ...x, data: [], block: true } : x)));
+        });
+      }
+      return checked.get(b);
+    }
     return r.collected || r.bot.closed ? [] : null;
   }
 
@@ -525,6 +565,7 @@
   function status() {
     if (!P.net.open()) return P.net.failed() ? T.offline : T.connecting;
     if (L.phase === 'idle') return G.screen() === 'lobby' ? T.lobby : '';
+    if (L.signin && L.phase !== 'album') return T.signin;
     if (L.phase === 'game') {
       const started = L.rooms.filter((r) => r.started && !r.bot.closed);
       if (started.length) return T.rooms(started.length, people());

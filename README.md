@@ -2,16 +2,17 @@
 
 # Party on Gartic
 
-A Chrome extension I made for [Gartic Phone](https://garticphone.com), for anyone who plays it. It does two things, and they're apart: you can use one without the other.
+A Chrome extension I made for [Gartic Phone](https://garticphone.com), for anyone who plays it. It does three things, and they're apart: you can use any one without the others.
 
 - **[Latecomers](#latecomers)**, for the host of a Masterpiece: a link that lets people who arrive after the start still play, and their drawings come at the end of your album. Only the host needs the extension. It's in the box that shows next to Gartic's lobby once you pick Masterpiece, and it doesn't need Party mode.
 - **[Party mode](#party-mode)**, off unless you turn it on in the extension's popup: a Party game in Gartic's lobby, where everyone in the room who has the extension draws one drawing together.
+- **[Moderation](#moderation)**, on Gartic's moderator page: the lines a drawing covered up, drawn in orange on its card, and pictures sent by a bot blocked by themselves. Only the moderator needs the extension, and what they block is blocked for everyone.
 
-Neither one changes the game. Everyone draws with Gartic's own pen, on their own sheet, within Gartic's own limits.
+None of them changes the game. Everyone draws with Gartic's own pen, on their own sheet, within Gartic's own limits.
 
 The website, where you can try being the latecomer yourself: **[synaps3s.github.io/party-on-gartic](https://synaps3s.github.io/party-on-gartic/)**.
 
-[Latecomers](#latecomers) · [Party mode](#party-mode) · [How to install](#how-to-install) · [The server](#the-server) · [How I built it](#how-i-built-it) · [Tests](#tests) · [What's next](#whats-next) · [Credits](#credits)
+[Latecomers](#latecomers) · [Party mode](#party-mode) · [Moderation](#moderation) · [How to install](#how-to-install) · [The server](#the-server) · [How I built it](#how-i-built-it) · [Tests](#tests) · [What's next](#whats-next) · [Credits](#credits)
 
 ## Latecomers
 
@@ -27,6 +28,10 @@ Gartic makes whoever comes after the start wait for the next game. With Latecome
 | The host, with the extension | Their room as always; the latecomers' books at the end of the album |
 | The players in the room | A normal Masterpiece |
 | A latecomer, through the link | Their own room with the host's bot, the round ending with the host's, and their own album |
+
+In a room for Twitch or Discord accounts (Gartic's room code starts with 1 or 2), the latecomers' room is for the same accounts: the bot comes in with the host's Gartic login, which goes only to Gartic's own game server, so latecomers sign in as in the room. If Gartic makes an open room anyway (the login has run out), it's closed at once and the box asks the host to sign in again.
+
+Nobody moderates the latecomers' room, so their pages go through [Moderation](#moderation)'s checks before your album shows them: a bot's picture comes as Gartic's block sign, and what a drawing covered up is taken out of it, so its replay never shows it.
 
 Nobody but the host needs the extension. Every host has a link of their own, so any number of hosts can use it at the same time: each one's bots run in their own browser. The link stays the same from game to game, and it follows your room only while it has Masterpiece: pick another game, or leave, and it brings nobody until you have a Masterpiece again (the page it opens tries again by itself). With Gartic open in more tabs, it goes to the Masterpiece you had in sight last, unless the one holding it is in a game; the other tabs' box says so, with a button to take it there.
 
@@ -60,6 +65,16 @@ How to play:
 | Has an extension that only changes the look (Garticverse, NataDeGallery, Streamer Tools, Custom Avatars) | No change |
 
 Latecomers works in a Party game too: the latecomers draw in their own room as in any Masterpiece.
+
+## Moderation
+
+Gartic's moderator page (`mod.garticphone.com`) gets every drawing of the turn, whole, before anyone else sees it, and what's blocked there is blocked for everyone, players without any extension included: the album shows Gartic's block sign instead, with no replay. With Party on Gartic, the moderator's page also reads how each drawing was made:
+
+- **Hidden lines.** Something drawn and then covered up (rubbed out, filled over with the bucket, hidden under a white box or drawn over) doesn't show on the card, but Gartic's album replays the drawing line by line and shows it to everyone. Those lines are drawn over the card in orange, and the card is tagged HIDDEN LINES. Shading, a colour laid over a close one of the same family, doesn't count, and neither does a spot filled again in another colour. Blocking is up to the moderator.
+- **Bot pictures.** Pictures sent by a bot, like a photo painted with thousands of bucket fills, are blocked by themselves and tagged DRAWN BY A BOT, and Confirm is pressed about 3 seconds before the moderator's time runs out, since Gartic lets through whatever isn't confirmed. A card the moderator lets through stays through. The bot it knows for sure is Gartic Phone DrawBot: its pieces have numbers no hand drawing reaches, and its fills are joined by boxes of no size. Other bots that paint pictures one over another get the orange mark.
+- A count at the top of the page: how many drawings came from a bot, how many have hidden lines.
+
+Only the moderator needs the extension, and it all happens in their browser: nothing is sent anywhere. It doesn't tell what a drawing shows, so a drawing in plain sight still takes the moderator's eye.
 
 ## How to install
 
@@ -98,6 +113,7 @@ The latecomer links live on the server too: `GET /<id>` sends whoever opens one 
 - **The album** (`src/album.js`): Gartic reads its messages through `onmessage`, so on Gartic's connection alone that's wrapped, and the album's messages pass through the extension first. Other extensions listen with `addEventListener` and get them as Gartic sent them.
 - **Drawing like Gartic:** the renderer (`src/render.js`) is Ps On Gartic's port of Gartic's own drawing code. None of Gartic's code is in this repo.
 - **Party mode off** means no Party tile and no room on the server: the page still reads Gartic's room and who the host is, for Latecomers.
+- **Moderation** (`src/moderator.js`): the moderator page's cards hold Gartic's pieces in its props. Each drawing is drawn twice off screen, whole and piece by piece, and a line whose pixels are gone from the finished drawing was covered up; the work is cut in slices so the page never stalls (50 drawings in about 0.2 s). A bot's card is blocked with one click per tick, as Gartic's page takes them, and a click that didn't take is tried again; Confirm sends the turn's blocks to Gartic's server, which goes on about 2 s after the moderator's time (12 s and 1.5 s per card).
 - **One permission,** `storage`, for the server's address and Party mode. Other extensions are recognised from what they show on Gartic's page.
 
 ## Tests
@@ -107,6 +123,8 @@ The latecomer links live on the server too: `GET /<id>` sends whoever opens one 
   - `ALBUM=hand-party`: the host turns the album's pages by hand. `ALBUM=hand`: the same, with a bot outside the party as third player. The fake server's album by hand is a model of Gartic's, not a recording.
   - `PARTY_MODE=off`: a host and a player with Party mode off: no tile and no room on the server, the Latecomers box on Masterpiece, the latecomer in Gartic's list of players from the album's start, their book after the room's last one (by itself, as Gartic's next book would come; with `ALBUM=hand-party`, with Next and Show by hand), Previous and Next through it, and off the list back in the lobby.
   - Pictures of each step go to `tests/output/`.
+  - `ROOM_CODE=1BANC001` with `PARTY_MODE=off`: the room is for Twitch accounts, and the bot comes in with the host's login. `LATE_REPLY=0` with it: Gartic makes an open room for the bot, which is closed, and the host is told.
+- `tests/moderator.js`: a page at `mod.garticphone.com` built like Gartic's moderator page, in headless Chrome: hidden lines found (rubbed out, under a box, under the bucket), shading and spots filled again left alone, a bot's picture blocked with one click and Confirm pressed by itself before the time runs out, a lost click tried again, a card let through by the moderator left alone, 50 drawings read without stalling the page, and latecomers' pages cleaned. Its drawings are in `tests/moderator-drawings.js`.
 - `tests/player.js`: a player with a visible Chrome for live rooms, driven over HTTP on 127.0.0.1:9781.
 - `tests/screens.js`: the Chrome Web Store pictures (1280x800, in `tests/output/store/`), through the server in `extension/config.js`: first a Masterpiece with Latecomers (the latecomer's book goes through the real injection; only the bot's room, which the bench's Gartic can't hold, is left out), then two players with Party mode on drawing a small scene together.
 

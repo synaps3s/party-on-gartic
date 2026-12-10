@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (2026-12-10)
+
+- Moderation, on Gartic's moderator page: the lines a drawing covered up (rubbed out, filled over with the bucket, under a white box, drawn over) are drawn on its card in orange and the card is tagged HIDDEN LINES, since Gartic's album replays them for everyone. Shading in the same colour family, and a spot filled again in another colour, don't count. A count at the top says how many
+- Pictures sent by a bot are blocked by themselves and tagged DRAWN BY A BOT, and Confirm is pressed about 3 s before the moderator's time runs out, since Gartic lets through what isn't confirmed. A card the moderator lets through stays through. Bots that paint pictures one over another get the orange mark
+- Latecomers in a room for Twitch or Discord accounts get a room for the same accounts: the bot comes in with the host's Gartic login, sent only to Gartic's game server. If Gartic makes an open room anyway, it's closed and the box asks the host to sign in again
+- The latecomers' pages go through the moderator's checks before the host's album shows them: a bot's picture comes as Gartic's block sign, and what a drawing covered up, or had before a clear, is taken out of it
+
 ## 0.6.1 (2026-12-07)
 
 - The latecomers are in Gartic's list of players from the album's start, after the room's players, instead of coming in at its end. Their books follow the room's last one the way Gartic goes on: by themselves in an automatic album, 3.4 s after the last book as Gartic's next one would come, and with the host's own Next and Show in an album by hand. Books already shown come back whole

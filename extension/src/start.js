@@ -2,6 +2,7 @@
   const P = window.PartyOnGartic;
   function start(settings) {
     P.state.partyMode = !!settings.party;
+    P.moderator.start();
     P.party.start();
     P.lobby.start();
     P.canvas.start();
